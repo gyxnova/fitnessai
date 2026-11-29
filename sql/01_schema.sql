@@ -21,7 +21,8 @@ CREATE TABLE users (
     goal           TEXT NOT NULL
         CHECK (goal IN ('lose_weight', 'gain_weight', 'general_exercise')),
     diet_type      TEXT NOT NULL
-        CHECK (diet_type IN ('veg', 'non_veg'))
+        CHECK (diet_type IN ('veg', 'non_veg')),
+    allergies_confirmed  BOOLEAN NOT NULL DEFAULT FALSE    
 );
 
 -- One row per allergen per user (many allergies per user).

@@ -3,6 +3,7 @@ from datetime import date
 import logging
 from typing import Annotated, Literal
 
+
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -18,6 +19,7 @@ from app.auth import (
 )
 from app.db import get_connection
 from app.plan_generator import build_full_body_session, build_session
+from app.recipes import allergies_confirmed, safe_recipes
 from app.sessions import (
     SessionLockedError,
     get_session,
@@ -37,6 +39,32 @@ class SignupRequest(BaseModel):
     fitness_level: Literal["beginner", "intermediate", "advanced"]
     goal: Literal["lose_weight", "gain_weight", "general_exercise"]
     diet_type: Literal["veg", "non_veg"]
+
+
+class AllergyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    allergens: list[
+        Literal[
+            "peanut",
+            "tree_nut",
+            "milk",
+            "egg",
+            "soy",
+            "wheat",
+            "fish",
+            "shellfish",
+            "sesame",
+        ]
+    ] = Field(max_length=9)
+
+
+class EquipmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    equipment: list[Literal["dumbbells", "mat", "resistance band", "barbell"]] = (
+        Field(max_length=4)
+    )
 
 
 class PlanRequest(BaseModel):
@@ -224,6 +252,126 @@ def me(
         "goal": row[1],
         "diet_type": row[2],
     }
+
+
+@app.get("/me/allergies")
+def read_allergies(
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Return the authenticated user's allergies and confirmation status."""
+    user = conn.execute(
+        "SELECT allergies_confirmed FROM users WHERE user_id = %s",
+        (user_id,),
+    ).fetchone()
+    allergens = conn.execute(
+        """
+        SELECT allergen
+        FROM user_allergies
+        WHERE user_id = %s
+        ORDER BY allergen
+        """,
+        (user_id,),
+    ).fetchall()
+    return {
+        "allergens": [row[0] for row in allergens],
+        "confirmed": bool(user[0]),
+    }
+
+
+@app.put("/me/allergies")
+def replace_allergies(
+    request: AllergyRequest,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Replace allergies and confirm the user's allergy information."""
+    allergens = sorted(set(request.allergens))
+    try:
+        conn.execute(
+            "DELETE FROM user_allergies WHERE user_id = %s",
+            (user_id,),
+        )
+        for allergen in allergens:
+            conn.execute(
+                """
+                INSERT INTO user_allergies (user_id, allergen)
+                VALUES (%s, %s)
+                """,
+                (user_id, allergen),
+            )
+        conn.execute(
+            "UPDATE users SET allergies_confirmed = TRUE WHERE user_id = %s",
+            (user_id,),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"allergens": allergens, "confirmed": True}
+
+
+@app.get("/me/equipment")
+def read_equipment(
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Return the authenticated user's equipment."""
+    rows = conn.execute(
+        """
+        SELECT equipment
+        FROM user_equipments
+        WHERE user_id = %s
+        ORDER BY equipment
+        """,
+        (user_id,),
+    ).fetchall()
+    return {"equipment": [row[0] for row in rows]}
+
+
+@app.put("/me/equipment")
+def replace_equipment(
+    request: EquipmentRequest,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Replace the authenticated user's equipment."""
+    equipment = sorted(set(request.equipment))
+    try:
+        conn.execute(
+            "DELETE FROM user_equipments WHERE user_id = %s",
+            (user_id,),
+        )
+        for item in equipment:
+            conn.execute(
+                """
+                INSERT INTO user_equipments (user_id, equipment)
+                VALUES (%s, %s)
+                """,
+                (user_id, item),
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"equipment": equipment}
+
+
+@app.get("/recipes/safe")
+def read_safe_recipes(
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> list[dict]:
+    """Return recipes that match the user's diet and allergies."""
+    if not allergies_confirmed(conn, user_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Please confirm your allergies before viewing recipes",
+        )
+    return [
+        {"recipe_id": recipe_id, "dish_name": dish_name}
+        for recipe_id, dish_name in safe_recipes(conn, user_id)
+    ]
 
 
 @app.post("/plans/preview")
