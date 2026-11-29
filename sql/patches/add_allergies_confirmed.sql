@@ -1,0 +1,2 @@
+ALTER TABLE users
+ ADD COLUMN allergies_confirmed BOOLEAN NOT NULL DEFAULT FALSE;
