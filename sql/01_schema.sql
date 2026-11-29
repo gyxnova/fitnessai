@@ -22,7 +22,10 @@ CREATE TABLE users (
         CHECK (goal IN ('lose_weight', 'gain_weight', 'general_exercise')),
     diet_type      TEXT NOT NULL
         CHECK (diet_type IN ('veg', 'non_veg')),
-    allergies_confirmed  BOOLEAN NOT NULL DEFAULT FALSE    
+    allergies_confirmed   BOOLEAN NOT NULL DEFAULT FALSE,
+    missed_threshold_days INTEGER NOT NULL DEFAULT 2
+        CHECK (missed_threshold_days BETWEEN 1 AND 14),
+    reminders_enabled     BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 -- One row per allergen per user (many allergies per user).
@@ -86,6 +89,15 @@ CREATE TABLE workout_sessions (
         CHECK (status IN ('planned', 'completed', 'missed')),
     duration      INTEGER CHECK (duration > 0)  -- minutes
 );
+CREATE TABLE reminders (
+    reminder_id  INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    session_id   INTEGER NOT NULL REFERENCES workout_sessions (session_id) ON DELETE CASCADE,
+    action       TEXT NOT NULL
+        CHECK (action IN ('gentle_remind', 'remind', 'shorter_session', 'adjust_plan')),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    read_at      TIMESTAMPTZ,
+    UNIQUE (session_id, action)
+);
 
 -- Speeds up the missed-workout check (find a user's recent sessions by date).
 CREATE INDEX idx_workout_sessions_user_date
@@ -125,3 +137,4 @@ CREATE TABLE recipe_allergens (
     allergen   TEXT NOT NULL,
     PRIMARY KEY (recipe_id, allergen)
 );
+
