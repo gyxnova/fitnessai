@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from app.auth import (
     EmailTakenError,
@@ -18,8 +18,10 @@ from app.auth import (
     decode_access_token,
 )
 from app.db import get_connection
+from app.missed_workout import next_action
 from app.plan_generator import build_full_body_session, build_session
 from app.recipes import allergies_confirmed, safe_recipes
+from app.reminders import list_reminders, mark_read
 from app.sessions import (
     SessionLockedError,
     get_session,
@@ -92,6 +94,13 @@ class UpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     exercises: list[ExerciseItem] = Field(min_length=1, max_length=20)
+
+
+class SettingsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    missed_threshold_days: Annotated[StrictInt, Field(ge=1, le=14)]
+    reminders_enabled: StrictBool
 
 
 app = FastAPI()
@@ -252,6 +261,90 @@ def me(
         "goal": row[1],
         "diet_type": row[2],
     }
+
+
+@app.get("/me/settings")
+def read_settings(
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Return the authenticated user's reminder settings."""
+    row = conn.execute(
+        """
+        SELECT missed_threshold_days, reminders_enabled
+        FROM users
+        WHERE user_id = %s
+        """,
+        (user_id,),
+    ).fetchone()
+    return {
+        "missed_threshold_days": row[0],
+        "reminders_enabled": bool(row[1]),
+    }
+
+
+@app.put("/me/settings")
+def update_settings(
+    request: SettingsRequest,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Update the authenticated user's reminder settings."""
+    try:
+        conn.execute(
+            """
+            UPDATE users
+            SET missed_threshold_days = %s, reminders_enabled = %s
+            WHERE user_id = %s
+            """,
+            (
+                request.missed_threshold_days,
+                request.reminders_enabled,
+                user_id,
+            ),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {
+        "missed_threshold_days": request.missed_threshold_days,
+        "reminders_enabled": request.reminders_enabled,
+    }
+
+
+@app.get("/me/reminders")
+def read_reminders(
+    unread_only: bool = False,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> list[dict]:
+    """Return the authenticated user's reminders."""
+    reminders = list_reminders(conn, user_id, unread_only)
+    return [
+        {
+            **reminder,
+            "created_at": reminder["created_at"].isoformat(),
+            "read_at": (
+                reminder["read_at"].isoformat()
+                if reminder["read_at"] is not None
+                else None
+            ),
+        }
+        for reminder in reminders
+    ]
+
+
+@app.post("/me/reminders/{reminder_id}/read")
+def read_reminder(
+    reminder_id: int,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Mark one of the authenticated user's reminders as read."""
+    if not mark_read(conn, user_id, reminder_id):
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    return {"read": True}
 
 
 @app.get("/me/allergies")
@@ -423,6 +516,36 @@ def read_session(
 ):
     """Return a session owned by the authenticated user."""
     return _require_owned_session(conn, session_id, user_id)
+
+
+@app.get("/sessions/{session_id}/next-action")
+def read_session_next_action(
+    session_id: int,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+    today: date = Depends(get_today),
+) -> dict:
+    """Return the recommended next action for an owned session."""
+    session = _require_owned_session(conn, session_id, user_id)
+    completed_row = conn.execute(
+        "SELECT completed_at FROM workout_sessions WHERE session_id = %s",
+        (session_id,),
+    ).fetchone()
+    threshold_row = conn.execute(
+        "SELECT missed_threshold_days FROM users WHERE user_id = %s",
+        (user_id,),
+    ).fetchone()
+    action = next_action(
+        session["status"],
+        completed_row[0],
+        session["planned_date"],
+        today,
+        threshold_row[0],
+    )
+    return {
+        "action": action,
+        "days_late": max(0, (today - session["planned_date"]).days),
+    }
 
 
 @app.put("/sessions/{session_id}")
