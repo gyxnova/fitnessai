@@ -239,6 +239,44 @@ def revert_session(conn, session_id, version):
     )
 
 
+def complete_session(conn, session_id, user_id, today) -> bool:
+    """Mark an owned session completed and return whether it was new."""
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT status, user_id
+                FROM workout_sessions
+                WHERE session_id = %s
+                FOR UPDATE
+                """,
+                (session_id,),
+            )
+            session_row = cur.fetchone()
+            if session_row is None or session_row[1] != user_id:
+                raise LookupError("Session not found.")
+            if session_row[0] == "completed":
+                conn.rollback()
+                return False
+
+            cur.execute(
+                """
+                UPDATE workout_sessions
+                SET status = %s, completed_at = %s
+                WHERE session_id = %s
+                """,
+                ("completed", today, session_id),
+            )
+        conn.commit()
+        return True
+    except Exception as error:
+        try:
+            conn.rollback()
+        except Exception as rollback_error:
+            raise error from rollback_error
+        raise
+
+
 def list_versions(conn, session_id):
     """Return a session's saved versions in order."""
     with conn.cursor() as cur:

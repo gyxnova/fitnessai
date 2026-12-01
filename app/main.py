@@ -24,6 +24,7 @@ from app.recipes import allergies_confirmed, safe_recipes
 from app.reminders import list_reminders, mark_read
 from app.sessions import (
     SessionLockedError,
+    complete_session,
     get_session,
     list_versions,
     revert_session,
@@ -588,3 +589,20 @@ def restore_session_version(
         lambda: revert_session(conn, session_id, version)
     )
     return {"version": new_version}
+
+
+@app.post("/sessions/{session_id}/complete")
+def mark_session_completed(
+    session_id: int,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+    today: date = Depends(get_today),
+) -> dict:
+    """Mark a session completed."""
+    newly_completed = _run_session_action(
+        lambda: complete_session(conn, session_id, user_id, today)
+    )
+    return {
+        "status": "completed",
+        "newly_completed": newly_completed,
+    }
