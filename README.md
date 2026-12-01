@@ -1,5 +1,7 @@
 # FitnessAI
 
+![tests](https://github.com/gyxnova/fitnessai/actions/workflows/tests.yml/badge.svg?branch=main)
+
 A free, budget-friendly fitness and nutrition companion that helps people feel calm and good about their bodies, not stressed about numbers.
 
 This is a portfolio project: I am building it step by step as a real product, and using it to practise ML engineering and MLOps (databases, tests, safe rules first, models later).
@@ -14,9 +16,10 @@ This is a portfolio project: I am building it step by step as a real product, an
 - **Safe exercises:** filtered by the user's fitness level, goal, and equipment.
 - **Plan generator:** the user picks a body area (legs, chest, back, shoulders, arms, core, or full body) and a time. The app builds a session of up to 5 exercises that fits the time. If too few exercises match the user's goal, it adds general exercises and says so clearly.
 - **Saved sessions with version history:** update a session, list its versions, and revert to any past version. A revert is saved as a new version, so history is never rewritten. Completed and missed sessions are locked.
+- **Completing sessions:** mark a session as done. The date is recorded, the session is locked for edits, and reminders for it stop.
 - **Missed-workout logic:** a nudge on the planned day, a reminder after 1 day, a shorter session after the threshold (2 days by default, a per-user setting from 1 to 14), then a suggestion to adjust the plan.
 - **In-app reminders:** one reminder per stage per session, never repeated. Users can turn them off. A scheduled job creates them, and no HTTP endpoint can trigger it.
-- **Over 233 tests.**
+- **230+ automated tests.**
 
 ### v1 targets
 
@@ -35,8 +38,8 @@ Rules decide what is allowed. A model (later) can only rank choices inside what 
 - An unknown user gets nothing. The app fails closed.
 - The fallback to general exercises only relaxes the goal. It never relaxes level or equipment.
 - Every session endpoint takes the user from the login token, never from the request. Another user's session looks exactly like a missing one (identical 404).
-- Errors never reveal internal details, and logs record only the error class.
-- The user chooses freely. The app guides and never blocks.
+- Unexpected errors never reveal internal details, and logs record only the error class.
+- The user chooses their goal, area and time freely. The app guides with clear messages instead of blocking, except where safety needs it (allergies must be confirmed before recipes).
 
 ## How it works
 
@@ -75,6 +78,7 @@ Interactive docs are at `/docs` when the server is running.
 | `GET`, `PUT /sessions/{id}` | Yes | Read or update a session |
 | `GET /sessions/{id}/versions` | Yes | Version history |
 | `POST /sessions/{id}/revert/{version}` | Yes | Revert to a past version (saved as a new version) |
+| `POST /sessions/{id}/complete` | Yes | Mark a session as completed (it is locked afterwards and its reminders stop) |
 | `GET /sessions/{id}/next-action` | Yes | What to say about this session today |
 | `GET /me/reminders` | Yes | In-app reminders |
 | `POST /me/reminders/{id}/read` | Yes | Mark a reminder as read |
@@ -153,10 +157,10 @@ Files in `sql/patches/` are only for a database built from an older schema. A fr
 
 - The sample data is small (4 recipes, 70 exercises) and was tagged by me. A fitness professional has not reviewed it.
 - Allergen matching is exact text. A recipe with no allergen rows counts as safe, so it relies on complete labelling.
-- A session cannot be marked as completed through the API yet, so reminders cannot stop for a finished workout except by editing the database.
+- A completion records the server's date, and there is no way to undo it.
 - No rate limiting on login, no password reset, and no email verification.
 - Tokens last 30 minutes and there is no logout. Signup reveals whether an email is already registered.
-- Ownership is enforced in the API layer. The functions in `sessions.py` take no owner, so every new endpoint must call the ownership check.
+- Ownership is mostly enforced in the API layer. Most functions in sessions.py take no owner, so every new endpoint must call the ownership check. complete_session checks the owner itself.
 - Reminders are in-app only. Dates follow the server's time zone, and a day the job misses is never filled in later.
 - A short full-body session covers areas in a fixed order, so core is dropped first.
 - A revert is rejected if an old version contains an exercise that has since become unsafe for the user.
@@ -164,7 +168,6 @@ Files in `sql/patches/` are only for a database built from an older schema. A fr
 
 ## Roadmap
 
-- Mark a session as completed (needed for the reminder flow)
 - Avatar selection
 - 50-profile safety check across plans and recipes
 - A ranking model compared against a random baseline, with real numbers
