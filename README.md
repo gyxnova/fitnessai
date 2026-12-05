@@ -26,7 +26,7 @@ This is a portfolio project: I am building it step by step as a real product, an
 | Target | Status |
 |---|---|
 | Missed-workout flow covered by unit tests | Done |
-| Plans respect goal, equipment, time, and allergies across 50 test profiles | Next |
+| Plans respect goal, equipment, time, and allergies across 50 test profiles | Done: 50 seeded random profiles, 700 plans, 2,822 exercises and 86 recipes checked, 0 violations |
 | Exercise recommender beats a random baseline, with reported numbers | Next |
 
 ## Safety comes first
@@ -58,6 +58,7 @@ save_session -> session_versions (every change is a new version)
         v
 next_action (per-user threshold) -> reminders (scheduled job)
 ```
+- A 50-profile safety check builds 700 plans and recipe lists for seeded random users, then re-checks every result with its own SQL, independent of the app's filters.
 
 ## API
 
@@ -155,7 +156,7 @@ Files in `sql/patches/` are only for a database built from an older schema. A fr
 
 ## Known limitations
 
-- The sample data is small (4 recipes, 70 exercises) and was tagged by me. A fitness professional has not reviewed it.
+- The sample data is small (24 recipes, 70 exercises) and was tagged by me. A fitness professional has not reviewed it.
 - Allergen matching is exact text. A recipe with no allergen rows counts as safe, so it relies on complete labelling.
 - A completion records the server's date, and there is no way to undo it.
 - No rate limiting on login, no password reset, and no email verification.
