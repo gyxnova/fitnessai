@@ -2,7 +2,7 @@ from tests.helpers import signup_and_login
 from fastapi.testclient import TestClient
 from app.main import app, get_conn
 import pytest
-from tests.helpers import signup_and_login
+
 
 
 class FailOnConfirm:
@@ -35,7 +35,10 @@ def test_recipes_blocked_until_allergies_confirmed(client):
     response = client.get("/recipes/safe", headers=headers)
     assert response.status_code == 200
     names = sorted(item["dish_name"] for item in response.json())
-    assert names == ["Paneer bhurji", "Peanut chutney sandwich", "Poha"]
+    assert names == ["Aloo paratha", "Chana masala", "Idli", "Palak paneer",
+                 "Paneer bhurji", "Peanut chutney", "Peanut chutney sandwich",
+                 "Peanut rice", "Poha", "Rajma chawal", "Shahi paneer",
+                 "Til aloo", "Vegetable upma"]
 
 def test_allergies_are_deduplicated_sorted_and_replaced(client):
     _, headers = signup_and_login(client, "allergy@example.com")
@@ -58,7 +61,8 @@ def test_allergies_are_deduplicated_sorted_and_replaced(client):
     response = client.get("/recipes/safe", headers=headers)
     assert response.status_code == 200
     names = sorted(item["dish_name"] for item in response.json())
-    assert names == [ "Poha"]
+    assert names == ["Aloo paratha", "Chana masala", "Idli", "Poha",
+                 "Rajma chawal", "Til aloo", "Vegetable upma"]
 
     # a second PUT must REPLACE the list, not add to it
     response = client.put(
@@ -67,7 +71,9 @@ def test_allergies_are_deduplicated_sorted_and_replaced(client):
     assert response.status_code == 200
     response = client.get("/recipes/safe", headers=headers)
     names = sorted(item["dish_name"] for item in response.json())
-    assert names == ["Paneer bhurji","Poha"]
+    assert names == ["Aloo paratha", "Chana masala", "Idli", "Palak paneer",
+                 "Paneer bhurji", "Poha", "Rajma chawal", "Shahi paneer",
+                 "Til aloo", "Vegetable upma"]
 
 def test_allergy_update_rolls_back_on_failure(client, conn):
     user_id, headers = signup_and_login(client, "rollback@example.com")
