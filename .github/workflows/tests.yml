@@ -40,3 +40,5 @@ jobs:
           DB_USER: postgres
           DB_PASSWORD: postgres
         run: python -m pytest -q
+      - name: Build container image
+        run: docker build -t fitnessai .
