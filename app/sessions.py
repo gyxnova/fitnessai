@@ -159,6 +159,19 @@ def _apply_session_update(
                 raise SessionLockedError(
                     f"Session {session_id} is not editable."
                 )
+            cur.execute(
+                """
+                SELECT 1
+                FROM exercise_feedback
+                WHERE session_id = %s
+                LIMIT 1
+                """,
+                (session_id,),
+            )
+            if cur.fetchone() is not None:
+                raise SessionLockedError(
+                    f"Session {session_id} is not editable."
+                )
 
             _validate_items(new_exercises)
             exercise_ids = [item["exercise_id"] for item in new_exercises]
@@ -269,6 +282,63 @@ def complete_session(conn, session_id, user_id, today) -> bool:
             )
         conn.commit()
         return True
+    except Exception as error:
+        try:
+            conn.rollback()
+        except Exception as rollback_error:
+            raise error from rollback_error
+        raise
+
+
+def record_feedback(conn, session_id, user_id, exercise_id, outcome) -> None:
+    """Record an exercise outcome for an owned session."""
+    try:
+        with conn.cursor() as cur:
+            if outcome not in ("completed", "skipped"):
+                raise ValueError("outcome must be completed or skipped")
+
+            cur.execute(
+                """
+                SELECT user_id
+                FROM workout_sessions
+                WHERE session_id = %s
+                FOR UPDATE
+                """,
+                (session_id,),
+            )
+            session_row = cur.fetchone()
+            if session_row is None or session_row[0] != user_id:
+                raise LookupError("Session not found.")
+
+            cur.execute(
+                """
+                SELECT 1
+                FROM session_exercises
+                WHERE session_id = %s AND exercise_id = %s
+                """,
+                (session_id, exercise_id),
+            )
+            if cur.fetchone() is None:
+                raise LookupError("Exercise not found.")
+
+            cur.execute(
+                """
+                INSERT INTO exercise_feedback (session_id, exercise_id, outcome)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (session_id, exercise_id)
+                DO UPDATE SET outcome = EXCLUDED.outcome, updated_at = now()
+                """,
+                (session_id, exercise_id, outcome),
+            )
+            cur.execute(
+                """
+                UPDATE session_exercises
+                SET completed = %s
+                WHERE session_id = %s AND exercise_id = %s
+                """,
+                (outcome == "completed", session_id, exercise_id),
+            )
+        conn.commit()
     except Exception as error:
         try:
             conn.rollback()

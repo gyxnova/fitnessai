@@ -27,6 +27,7 @@ from app.sessions import (
     complete_session,
     get_session,
     list_versions,
+    record_feedback,
     revert_session,
     save_session,
     update_session,
@@ -95,6 +96,12 @@ class UpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     exercises: list[ExerciseItem] = Field(min_length=1, max_length=20)
+
+
+class FeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["completed", "skipped"]
 
 
 class SettingsRequest(BaseModel):
@@ -563,6 +570,23 @@ def edit_session(
         lambda: update_session(conn, session_id, exercises)
     )
     return {"version": version}
+
+
+@app.post("/sessions/{session_id}/exercises/{exercise_id}/feedback")
+def submit_exercise_feedback(
+    session_id: int,
+    exercise_id: int,
+    request: FeedbackRequest,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Record the outcome of an exercise in an owned session."""
+    _run_session_action(
+        lambda: record_feedback(
+            conn, session_id, user_id, exercise_id, request.outcome
+        )
+    )
+    return {"outcome": request.outcome}
 
 
 @app.get("/sessions/{session_id}/versions")
