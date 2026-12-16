@@ -1,0 +1,270 @@
+{
+  "version": "v2",
+  "chosen_scorer": "hist_gradient_boosting_hist",
+  "feature_lists": {
+    "V1": [
+      "user_level_rank",
+      "n_equipment",
+      "owns_dumbbells",
+      "owns_mat",
+      "owns_band",
+      "owns_barbell",
+      "exercise_level_rank",
+      "default_minutes",
+      "minutes_available",
+      "goal_match",
+      "needs_equipment",
+      "time_share",
+      "gap",
+      "difficulty",
+      "area",
+      "user_goal"
+    ],
+    "HIST": [
+      "user_level_rank",
+      "n_equipment",
+      "owns_dumbbells",
+      "owns_mat",
+      "owns_band",
+      "owns_barbell",
+      "exercise_level_rank",
+      "default_minutes",
+      "minutes_available",
+      "goal_match",
+      "needs_equipment",
+      "time_share",
+      "gap",
+      "difficulty",
+      "area",
+      "user_goal",
+      "hist_n",
+      "hist_rate",
+      "hist_rate_equip",
+      "hist_rate_long",
+      "hist_rate_hard",
+      "hist_n_equip",
+      "hist_n_long",
+      "hist_n_hard"
+    ],
+    "HIST_REL": [
+      "user_level_rank",
+      "n_equipment",
+      "owns_dumbbells",
+      "owns_mat",
+      "owns_band",
+      "owns_barbell",
+      "exercise_level_rank",
+      "default_minutes",
+      "minutes_available",
+      "goal_match",
+      "needs_equipment",
+      "time_share",
+      "gap",
+      "difficulty",
+      "area",
+      "user_goal",
+      "hist_n",
+      "hist_rate",
+      "hist_rate_equip",
+      "hist_rate_long",
+      "hist_rate_hard",
+      "hist_n_equip",
+      "hist_n_long",
+      "hist_n_hard",
+      "rel_equip",
+      "rel_long",
+      "rel_hard"
+    ]
+  },
+  "metrics": {
+    "random": {
+      "within_request_auc": {
+        "value": 0.5030853031033928,
+        "ci95": [
+          0.49905439876327723,
+          0.5069402351151584
+        ]
+      },
+      "precision_at_1": {
+        "value": 0.6205208333333333,
+        "ci95": [
+          0.6081475694444444,
+          0.6312335069444445
+        ]
+      },
+      "ndcg_at_5": {
+        "value": 0.818869070468498,
+        "ci95": [
+          0.8118802837707274,
+          0.8253223361931602
+        ]
+      }
+    },
+    "popularity": {
+      "within_request_auc": {
+        "value": 0.5538303317789569,
+        "ci95": [
+          0.5446459688814437,
+          0.5623933468093434
+        ]
+      },
+      "precision_at_1": {
+        "value": 0.6555555555555556,
+        "ci95": [
+          0.6457803819444444,
+          0.6672222222222223
+        ]
+      },
+      "ndcg_at_5": {
+        "value": 0.8363233184570337,
+        "ci95": [
+          0.8308040869860185,
+          0.8421490210976876
+        ]
+      }
+    },
+    "logistic_v1": {
+      "within_request_auc": {
+        "value": 0.5574147772953851,
+        "ci95": [
+          0.5497764844426463,
+          0.5661248844264111
+        ]
+      },
+      "precision_at_1": {
+        "value": 0.6539236111111111,
+        "ci95": [
+          0.6434539930555555,
+          0.6638064236111111
+        ]
+      },
+      "ndcg_at_5": {
+        "value": 0.8367700631859214,
+        "ci95": [
+          0.8312203627286662,
+          0.8423248666170792
+        ]
+      }
+    },
+    "logistic_hist": {
+      "within_request_auc": {
+        "value": 0.5574248271426274,
+        "ci95": [
+          0.5498028320598718,
+          0.5661309229076404
+        ]
+      },
+      "precision_at_1": {
+        "value": 0.6539236111111111,
+        "ci95": [
+          0.6434539930555555,
+          0.6638064236111111
+        ]
+      },
+      "ndcg_at_5": {
+        "value": 0.8367698973556106,
+        "ci95": [
+          0.8312213384797289,
+          0.8423256351176744
+        ]
+      }
+    },
+    "logistic_hist_rel": {
+      "within_request_auc": {
+        "value": 0.5811257168891033,
+        "ci95": [
+          0.5729784921862564,
+          0.5882486648294981
+        ]
+      },
+      "precision_at_1": {
+        "value": 0.6773958333333333,
+        "ci95": [
+          0.6666649305555555,
+          0.6879765625
+        ]
+      },
+      "ndcg_at_5": {
+        "value": 0.8444131088052452,
+        "ci95": [
+          0.8386550631093681,
+          0.8497783067313067
+        ]
+      }
+    },
+    "hist_gradient_boosting_v1": {
+      "within_request_auc": {
+        "value": 0.5563695931821836,
+        "ci95": [
+          0.5486843509197113,
+          0.5646692306247313
+        ]
+      },
+      "precision_at_1": {
+        "value": 0.6532986111111111,
+        "ci95": [
+          0.6432291666666666,
+          0.6628125
+        ]
+      },
+      "ndcg_at_5": {
+        "value": 0.83636405572572,
+        "ci95": [
+          0.8307391047112885,
+          0.8417693619845085
+        ]
+      }
+    },
+    "hist_gradient_boosting_hist": {
+      "within_request_auc": {
+        "value": 0.5852059548694859,
+        "ci95": [
+          0.5774669028383618,
+          0.592061926295134
+        ]
+      },
+      "precision_at_1": {
+        "value": 0.6789930555555556,
+        "ci95": [
+          0.6678333333333333,
+          0.6889088541666667
+        ]
+      },
+      "ndcg_at_5": {
+        "value": 0.8453790957083859,
+        "ci95": [
+          0.8395940839271273,
+          0.8505164789650713
+        ]
+      }
+    },
+    "oracle": {
+      "within_request_auc": {
+        "value": 0.6000797287881223,
+        "ci95": [
+          0.5924039027002272,
+          0.6075247433683115
+        ]
+      },
+      "precision_at_1": {
+        "value": 0.6936458333333333,
+        "ci95": [
+          0.6822552083333333,
+          0.7033715277777778
+        ]
+      },
+      "ndcg_at_5": {
+        "value": 0.8507900527535213,
+        "ci95": [
+          0.8453747404112449,
+          0.8560672112727449
+        ]
+      }
+    }
+  },
+  "train_user_count": 1600,
+  "test_user_count": 400,
+  "seed": 2026,
+  "taste_sd": 0.8,
+  "scikit_learn_version": "1.10.0"
+}
