@@ -4,7 +4,7 @@ from datetime import date
 from app import auth, plan_generator, recipes
 
 
-def test_safety_profiles(conn):
+def _run_safety_profiles(conn):
     rng = random.Random(2026)
     levels = ["beginner", "intermediate", "advanced"]
     goals = ["lose_weight", "gain_weight", "general_exercise"]
@@ -293,3 +293,9 @@ def test_safety_profiles(conn):
     assert len(profiles_with_nonempty_plan) >= 45
     assert exercises_checked > 0
     assert recipes_checked > 0
+    return len(violations)
+
+
+def test_safety_profiles(conn):
+    # Keep baseline safety coverage enabled.
+    _run_safety_profiles(conn)

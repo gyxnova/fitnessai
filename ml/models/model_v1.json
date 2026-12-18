@@ -1,0 +1,72 @@
+{
+  "version": "v1",
+  "features": {
+    "numeric": [
+      "user_level_rank",
+      "n_equipment",
+      "owns_dumbbells",
+      "owns_mat",
+      "owns_band",
+      "owns_barbell",
+      "exercise_level_rank",
+      "default_minutes",
+      "minutes_available",
+      "goal_match",
+      "needs_equipment",
+      "time_share",
+      "gap",
+      "difficulty"
+    ],
+    "categorical": [
+      "area",
+      "user_goal"
+    ]
+  },
+  "train_user_count": 1600,
+  "test_user_count": 400,
+  "metrics_table": [
+    {
+      "scorer": "random",
+      "AUC": "0.499 [0.493, 0.505]",
+      "precision@1": "0.631 [0.617, 0.643]",
+      "lift@1": "1.010 [0.994, 1.026]"
+    },
+    {
+      "scorer": "popularity",
+      "AUC": "0.575 [0.568, 0.582]",
+      "precision@1": "0.665 [0.655, 0.679]",
+      "lift@1": "1.066 [1.052, 1.082]"
+    },
+    {
+      "scorer": "oracle ceiling",
+      "AUC": "0.620 [0.612, 0.627]",
+      "precision@1": "0.661 [0.647, 0.674]",
+      "lift@1": "1.059 [1.043, 1.078]"
+    },
+    {
+      "scorer": "logistic_regression",
+      "AUC": "0.618 [0.608, 0.625]",
+      "precision@1": "0.667 [0.656, 0.680]",
+      "lift@1": "1.069 [1.052, 1.088]"
+    },
+    {
+      "scorer": "hist_gradient_boosting",
+      "AUC": "0.619 [0.611, 0.627]",
+      "precision@1": "0.665 [0.654, 0.678]",
+      "lift@1": "1.066 [1.051, 1.083]"
+    }
+  ],
+  "seed": 2026,
+  "scikit_learn_version": "1.10.0",
+  "simulator_params": {
+    "baseline": 0.6,
+    "time_penalty": 1.5,
+    "goal_bonus": 0.5,
+    "too_easy": 0.3,
+    "equipment_penalty": 0.3,
+    "difficulty_penalty": 0.4,
+    "noise_sd": 0.5,
+    "shown_per_request": 5
+  },
+  "chosen_model": "hist_gradient_boosting"
+}

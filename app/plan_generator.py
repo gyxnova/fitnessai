@@ -1,8 +1,9 @@
 from app.exercises import safe_exercises
 from app.db import get_connection
+from app.ranker import make_ranker
 
 
-def _area_candidates(conn, matched_ids, general_ids, area, target_count):
+def _area_candidates(conn, matched_ids, general_ids, area, target_count, rank=None):
     query = """
         SELECT e.exercise_id, e.exercise, e.default_minutes
         FROM exercises e
@@ -25,13 +26,18 @@ def _area_candidates(conn, matched_ids, general_ids, area, target_count):
             cur.execute(query, (fallback_ids, area))
             top_up = cur.fetchall()
 
-    return [
+    main_candidates = [
         (exercise_id, name, default_minutes, False)
         for exercise_id, name, default_minutes in main
-    ] + [
+    ]
+    top_up_candidates = [
         (exercise_id, name, default_minutes, True)
         for exercise_id, name, default_minutes in top_up
     ]
+    if rank is not None:
+        main_candidates = rank(main_candidates, area)
+        top_up_candidates = rank(top_up_candidates, area)
+    return main_candidates + top_up_candidates
 
 
 def _select_and_allocate(candidates, minutes_available, target_count):
@@ -84,6 +90,7 @@ def build_session(conn, user_id, area, minutes_available, target_count=5):
     if target_count < 1:
         raise ValueError("target_count must be at least 1")
 
+    rank = make_ranker(conn, user_id, minutes_available)
     matched = safe_exercises(conn, user_id)
     general = safe_exercises(conn, user_id, goal="general_exercise")
     if not matched and not general:
@@ -95,7 +102,7 @@ def build_session(conn, user_id, area, minutes_available, target_count=5):
     matched_ids = [exercise_id for exercise_id, _ in matched]
     general_ids = [exercise_id for exercise_id, _ in general]
     candidates = _area_candidates(
-        conn, matched_ids, general_ids, area, target_count
+        conn, matched_ids, general_ids, area, target_count, rank=rank
     )
     if not candidates:
         return {
@@ -163,6 +170,7 @@ def build_full_body_session(conn, user_id, minutes_available, per_area=1):
     if per_area < 1:
         raise ValueError("per_area must be at least 1")
 
+    rank = make_ranker(conn, user_id, minutes_available)
     areas = ("legs", "chest", "back", "shoulders", "arms", "core")
     matched = safe_exercises(conn, user_id)
     general = safe_exercises(conn, user_id, goal="general_exercise")
@@ -183,6 +191,7 @@ def build_full_body_session(conn, user_id, minutes_available, per_area=1):
             general_ids,
             area,
             per_area + len(used_ids),
+            rank=rank,
         )
         area_candidates = [
             candidate
