@@ -9,6 +9,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/
+COPY ml/models/model_v2.joblib ml/models/model_v2.json ./ml/models/
 
 RUN useradd --create-home --shell /usr/sbin/nologin appuser
 USER appuser

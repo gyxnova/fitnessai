@@ -18,6 +18,38 @@ NOT_FEATURES_V2 = [
 ]
 
 
+_HISTORY_PRIOR = 0.62
+
+
+def _smoothed_rate(completed, count, strength):
+    return (completed + strength * _HISTORY_PRIOR) / (count + strength)
+
+
+def compute_history_features(rows):
+    hist_n = len(rows)
+    completed = sum(row[0] for row in rows)
+    equip_rows = [row for row in rows if row[1] == 1]
+    long_rows = [row for row in rows if row[2] >= 15]
+    hard_rows = [row for row in rows if row[3] >= 2]
+
+    return {
+        "hist_n": hist_n,
+        "hist_rate": _smoothed_rate(completed, hist_n, 5),
+        "hist_n_equip": len(equip_rows),
+        "hist_rate_equip": _smoothed_rate(
+            sum(row[0] for row in equip_rows), len(equip_rows), 3
+        ),
+        "hist_n_long": len(long_rows),
+        "hist_rate_long": _smoothed_rate(
+            sum(row[0] for row in long_rows), len(long_rows), 5
+        ),
+        "hist_n_hard": len(hard_rows),
+        "hist_rate_hard": _smoothed_rate(
+            sum(row[0] for row in hard_rows), len(hard_rows), 5
+        ),
+    }
+
+
 def _add_history_features(df):
     history_rows = df.copy()
     history_rows["_equip_completed"] = history_rows["completed"].where(
@@ -72,18 +104,18 @@ def _add_history_features(df):
     history["hist_n_equip"] = history["hist_n_equip"].astype(int)
     history["hist_n_long"] = history["hist_n_long"].astype(int)
     history["hist_n_hard"] = history["hist_n_hard"].astype(int)
-    history["hist_rate"] = (
-        history["_hist_completed"] + 5 * 0.62
-    ) / (history["hist_n"] + 5)
-    history["hist_rate_equip"] = (
-        history["_hist_equip_completed"] + 3 * 0.62
-    ) / (history["hist_n_equip"] + 3)
-    history["hist_rate_long"] = (
-        history["_hist_long_completed"] + 5 * 0.62
-    ) / (history["hist_n_long"] + 5)
-    history["hist_rate_hard"] = (
-        history["_hist_hard_completed"] + 5 * 0.62
-    ) / (history["hist_n_hard"] + 5)
+    history["hist_rate"] = _smoothed_rate(
+        history["_hist_completed"], history["hist_n"], 5
+    )
+    history["hist_rate_equip"] = _smoothed_rate(
+        history["_hist_equip_completed"], history["hist_n_equip"], 3
+    )
+    history["hist_rate_long"] = _smoothed_rate(
+        history["_hist_long_completed"], history["hist_n_long"], 5
+    )
+    history["hist_rate_hard"] = _smoothed_rate(
+        history["_hist_hard_completed"], history["hist_n_hard"], 5
+    )
 
     feature_columns = [
         "user_id",

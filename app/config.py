@@ -16,6 +16,11 @@ DB_USER = os.getenv("DB_USER")
 DB_PASSWORD = os.getenv("DB_PASSWORD")
 DB_SSLMODE = os.getenv("DB_SSLMODE") or None
 JWT_SECRET = os.getenv("JWT_SECRET")
+RANKER_ENABLED = os.getenv("RANKER_ENABLED", "false").lower() == "true"
+RANKER_MIN_HISTORY = int(os.getenv("RANKER_MIN_HISTORY", "30"))
+
+if RANKER_MIN_HISTORY < 0:
+    raise ValueError("RANKER_MIN_HISTORY must be a non-negative integer")
 
 if DB_SSLMODE is not None and DB_SSLMODE not in {
     "disable",
