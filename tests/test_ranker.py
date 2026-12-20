@@ -66,6 +66,24 @@ def test_disabled_ranker_preserves_default_plans(conn, monkeypatch, area):
     assert actual == expected
 
 
+def test_failed_ranker_query_does_not_poison_the_connection(conn, monkeypatch):
+    monkeypatch.setattr(config, "RANKER_ENABLED", False)
+    expected = plan_generator.build_session(conn, 4, "arms", 30)
+
+    monkeypatch.setattr(config, "RANKER_ENABLED", True)
+    monkeypatch.setattr(config, "RANKER_MIN_HISTORY", 0)
+    _use_fake_model(monkeypatch)
+
+    def fail_fetch_history_rows(conn, user_id):
+        conn.execute("SELECT 1 FROM table_that_does_not_exist")
+
+    monkeypatch.setattr(ranker, "fetch_history_rows", fail_fetch_history_rows)
+    actual = plan_generator.build_session(conn, 4, "arms", 30)
+
+    assert actual == expected
+    assert conn.execute("SELECT 1").fetchone() == (1,)
+
+
 @pytest.mark.parametrize(
     "case",
     ("missing_model", "short_history", "predict_error", "empty", "singleton"),

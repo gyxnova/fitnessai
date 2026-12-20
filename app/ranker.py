@@ -201,11 +201,12 @@ def make_ranker(conn, user_id, minutes_available):
             return None
         model, meta = loaded
 
-        history = compute_history(fetch_history_rows(conn, user_id))
-        if history["hist_n"] < config.RANKER_MIN_HISTORY:
-            return None
+        with conn.transaction():
+            history = compute_history(fetch_history_rows(conn, user_id))
+            if history["hist_n"] < config.RANKER_MIN_HISTORY:
+                return None
 
-        user_facts = _fetch_user_facts(conn, user_id)
+            user_facts = _fetch_user_facts(conn, user_id)
         (
             user_level_rank,
             user_goal,
@@ -223,9 +224,10 @@ def make_ranker(conn, user_id, minutes_available):
                     return candidates
 
                 exercise_ids = [candidate[0] for candidate in candidates]
-                exercise_facts = _fetch_exercise_facts(
-                    conn, exercise_ids, user_goal
-                )
+                with conn.transaction():
+                    exercise_facts = _fetch_exercise_facts(
+                        conn, exercise_ids, user_goal
+                    )
                 rows = []
                 for exercise_id, _, default_minutes, _ in candidates:
                     facts = exercise_facts[exercise_id]
