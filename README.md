@@ -1,6 +1,7 @@
 # FitnessAI
 
 ![tests](https://github.com/gyxnova/fitnessai/actions/workflows/tests.yml/badge.svg?branch=main)
+Live demo: https://fitnessai-bt4k.onrender.com/docs (free hosting: the first request after idle can take about a minute).
 
 A free, budget-friendly fitness and nutrition companion that helps people feel calm and good about their bodies, not stressed about numbers.
 
@@ -17,9 +18,12 @@ This is a portfolio project: I am building it step by step as a real product, an
 - **Plan generator:** the user picks a body area (legs, chest, back, shoulders, arms, core, or full body) and a time. The app builds a session of up to 5 exercises that fits the time. If too few exercises match the user's goal, it adds general exercises and says so clearly.
 - **Saved sessions with version history:** update a session, list its versions, and revert to any past version. A revert is saved as a new version, so history is never rewritten. Completed and missed sessions are locked.
 - **Completing sessions:** mark a session as done. The date is recorded, the session is locked for edits, and reminders for it stop.
+- Per-exercise feedback (completed or skipped), which also sets the exercise's completed flag and locks the session for edits.
+- Daily reminder job (02:30 UTC) on GitHub Actions, against the live database.
+- An optional personalised ranker, off by default, that reorders the already-safe candidates once a user has 30 feedback answers.
 - **Missed-workout logic:** a nudge on the planned day, a reminder after 1 day, a shorter session after the threshold (2 days by default, a per-user setting from 1 to 14), then a suggestion to adjust the plan.
 - **In-app reminders:** one reminder per stage per session, never repeated. Users can turn them off. A scheduled job creates them, and no HTTP endpoint can trigger it.
-- **230+ automated tests.**
+- **276 automated tests.**
 
 ### v1 targets
 
@@ -80,6 +84,7 @@ Interactive docs are at `/docs` when the server is running.
 | `GET /sessions/{id}/versions` | Yes | Version history |
 | `POST /sessions/{id}/revert/{version}` | Yes | Revert to a past version (saved as a new version) |
 | `POST /sessions/{id}/complete` | Yes | Mark a session as completed (it is locked afterwards and its reminders stop) |
+| `POST /sessions/{id}/exercises/{exercise_id}/feedback` | Yes | Record completed or skipped for one exercise (the session is locked afterwards) |
 | `GET /sessions/{id}/next-action` | Yes | What to say about this session today |
 | `GET /me/reminders` | Yes | In-app reminders |
 | `POST /me/reminders/{id}/read` | Yes | Mark a reminder as read |
@@ -96,14 +101,16 @@ erDiagram
     WORKOUT_SESSIONS ||--o{ SESSION_EXERCISES : contains
     WORKOUT_SESSIONS ||--o{ SESSION_VERSIONS : versioned_as
     WORKOUT_SESSIONS ||--o{ REMINDERS : triggers
+    WORKOUT_SESSIONS ||--o{ EXERCISE_FEEDBACK : receives
     EXERCISES ||--o{ SESSION_EXERCISES : appears_in
+    EXERCISES ||--o{ EXERCISE_FEEDBACK : rated_in
     EXERCISES ||--o{ EXERCISE_GOALS : suits
     EXERCISES ||--o{ EXERCISE_EQUIPMENT : needs
     EXERCISES ||--o{ EXERCISE_AREAS : targets
     RECIPES ||--o{ RECIPE_ALLERGENS : contains
 ```
 
-The full schema is in `sql/01_schema.sql` (PostgreSQL, 15 tables with CHECK constraints).
+The full schema is in `sql/01_schema.sql` (PostgreSQL, 16 tables with CHECK constraints).
 
 ## Project layout
 
@@ -112,6 +119,7 @@ app/           API and logic (main.py, auth.py, plan_generator.py, sessions.py, 
 tests/         pytest suite and shared fixtures
 sql/           schema and seed files, loaded in file-name order
 sql/patches/   one-time patches for databases built from an older schema
+ml/            simulators, training and evaluation scripts, and the saved model (ml/models/)
 ```
 
 ## How to run it
@@ -154,6 +162,40 @@ Files in `sql/patches/` are only for a database built from an older schema. A fr
 - Safety rules have their own tests: ownership between users, rollback when a save fails halfway, and "never leak internal details".
 - GitHub Actions runs the whole suite on every push, using a throwaway PostgreSQL container.
 
+## Machine learning (simulated data)
+
+The machine learning work uses simulated data because there are no real users yet.
+
+- There are no real users yet, so outcomes come from a simulator with planted rules, and the results show the method works, not that real people benefit.
+- Baseline version: logistic regression and gradient boosting reach a pooled AUC of 0.618 and 0.619, close to the ceiling of 0.620, against popularity 0.575 and random 0.499, but measured inside a single request (the ordering that matters) the gain over popularity is small, 0.559 versus 0.551, so no model was shipped on that evidence.
+- Personalised version: with hidden per-user tastes planted in the simulator (my choice of strength), gradient boosting with per-user feedback-history features reaches a within-request AUC of 0.585 [0.577, 0.592] against popularity 0.554 [0.545, 0.562] and an oracle of 0.600; with tastes switched off, history features give no advantage.
+- Cold start: the model beats popularity once a user has about 30 or more feedback answers (30-99 answers: 0.580 vs 0.547; 100+: 0.590 vs 0.556); below that the rule order is used.
+- Sensitivity: as the planted effects are scaled up the gap between the models and popularity grows (pooled AUC gap 0.02 at scale 0.5, 0.04 at 1.0, 0.08 at 2.0, 0.10 at 3.0).
+- Controls: a shuffled-label test gave an AUC of 0.484, and the features were checked against a list of forbidden columns.
+- The ranker only reorders candidates the rules already allow, it is switched by RANKER_ENABLED and RANKER_MIN_HISTORY, and any failure falls back to the rule order.
+
+Run the pipeline with:
+
+```
+py -m ml.db_setup
+py -m ml.generate_candidates
+py -m ml.simulate
+py -m ml.train
+py -m ml.simulate_v2
+py -m ml.train_v2
+py -m ml.coldstart
+py -m ml.sensitivity
+py -m ml.sanity
+```
+
+The pipeline needs a separate database named `fitnessai_ml`:
+
+```
+psql -U postgres -c "CREATE DATABASE fitnessai_ml;"
+```
+
+`ml/data` is not committed.
+
 ## Known limitations
 
 - The sample data is small (24 recipes, 70 exercises) and was tagged by me. A fitness professional has not reviewed it.
@@ -166,12 +208,13 @@ Files in `sql/patches/` are only for a database built from an older schema. A fr
 - A short full-body session covers areas in a fixed order, so core is dropped first.
 - A revert is rejected if an old version contains an exercise that has since become unsafe for the user.
 - Leftover minutes can be lost to rounding when a session is shortened.
+- The ranker is validated only on simulated data and is off until a user has 30 feedback answers, so new users always see the rule order.
+- Once a session has feedback it can no longer be edited or reverted.
+- The deployed image includes pandas and scikit-learn, which makes builds slower on the free tier.
 
 ## Roadmap
 
 - Avatar selection
-- 50-profile safety check across plans and recipes
-- A ranking model compared against a random baseline, with real numbers
-- Deployment with a free hosted PostgreSQL
+- Real feedback from a small group of users, to compare against the simulated results
 - Email reminders, with generic text only
 - Later: camera-based pose tracking and a teen profile (separate research)
