@@ -1,0 +1,405 @@
+"use strict";
+
+const view = document.getElementById("view");
+const nav = document.getElementById("nav");
+const message = document.getElementById("message");
+const OFFLINE = "Can't reach the server. If it was idle, wait a minute and try again.";
+const COMPANIONS = {
+  pip: ["Pip", "Always up for a little bounce.", "#playful #energetic #loyal"],
+  bao: ["Bao", "Slow breaths, soft landings.", "#calm #gentle #cosy"],
+  luna: ["Luna", "Skips into every new day.", "#bright #hopeful #quick"],
+  kiko: ["Kiko", "Stretches first, smiles always.", "#curious #flexible #sunny"],
+  rumi: ["Rumi", "Wise, patient and on your side.", "#steady #thoughtful #kind"],
+  dodo: ["Dodo", "Small steps count here.", "#brave #cheerful #friendly"],
+};
+const ACTIONS = {
+  gentle_remind: "Your workout is planned for today. Ready when you are.",
+  remind: "Missed yesterday? A short session today gets you back on track.",
+  shorter_session: "Short on time? We can shorten your session so it fits.",
+  adjust_plan: "Want to adjust your plan so it fits your week better?",
+};
+const LINES = ["Moving a little is a lovely way to care for yourself.", "Rest belongs here too.", "Go at your own pace today.", "You are welcome exactly as you are."];
+const ALLERGENS = ["peanut", "tree_nut", "milk", "egg", "soy", "wheat", "fish", "shellfish", "sesame"];
+const EQUIPMENT = ["dumbbells", "mat", "resistance band", "barbell"];
+const AREAS = ["full_body", "legs", "chest", "back", "shoulders", "arms", "core"];
+
+let token = sessionStorage.getItem("token");
+let companion = "pip";
+let onboarding = false;
+let flash = "";
+let turn = 0;
+
+// ---------- helpers ----------
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key in node) node[key] = value;
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.filter((child) => child !== null && child !== false));
+  return node;
+}
+const card = (...children) => el("section", { className: "card" }, ...children);
+const button = (text, onclick, className = "btn") => el("button", { type: "button", className, textContent: text, onclick });
+const link = (text, href, className = "btn") => el("a", { href, className, textContent: text });
+const title = (text) => el("h1", { textContent: text });
+const note = (text) => el("p", { className: "muted", textContent: text });
+const nice = (text) => (text.charAt(0).toUpperCase() + text.slice(1)).replaceAll("_", " ");
+const say = (text) => { message.textContent = text; };
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+class ApiError extends Error {
+  constructor(status, text) { super(text); this.status = status; }
+}
+async function api(path, { method = "GET", body, form } = {}) {
+  const options = { method, headers: {} };
+  if (token) options.headers.Authorization = `Bearer ${token}`;
+  if (body) { options.headers["Content-Type"] = "application/json"; options.body = JSON.stringify(body); }
+  if (form) options.body = new URLSearchParams(form);
+  let response;
+  try { response = await fetch(path, options); } catch { throw new ApiError(0, OFFLINE); }
+  const data = await response.json().catch(() => null);
+  if (response.ok) return data;
+  if (response.status === 401 && path !== "/auth/login") {
+    logout("Your session ended. Please log in again.");
+  }
+  const detail = data && typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.";
+  throw new ApiError(response.status, detail);
+}
+// Run an action once, showing any error.
+async function attempt(control, action) {
+  if (control) control.disabled = true;
+  say("");
+  try { await action(); } catch (error) { if (token || location.hash.startsWith("#/login") || location.hash.startsWith("#/signup")) say(error.message); }
+  if (control) control.disabled = false;
+}
+function logout(text = "") {
+  token = null;
+  companion = "pip";
+  onboarding = false;
+  sessionStorage.removeItem("token");
+  flash = text;
+  if (location.hash === "#/login") render(); else location.hash = "#/login";
+}
+
+// Tries <name>.webp, .png, .jpg, then shows the first letter.
+function mascot(id, pose = "", onPose) {
+  const base = pose ? `${id}-${pose}` : id;
+  const names = [`${base}.webp`, `${base}.png`, `${base}.jpg`];
+  if (pose) names.push(`${id}.webp`, `${id}.png`, `${id}.jpg`);
+  const image = el("img", { className: "mascot", alt: COMPANIONS[id][0], draggable: false });
+  let index = 0;
+  image.addEventListener("error", () => {
+    index += 1;
+    if (index < names.length) image.src = `img/${names[index]}`;
+    else image.replaceWith(el("span", { className: "fallback", textContent: COMPANIONS[id][0][0] }));
+  });
+  if (onPose) image.addEventListener("load", () => onPose(index < 3));
+  image.src = `img/${names[0]}`;
+  return image;
+}
+
+function svg(tag, attributes) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+function plate(name) {
+  const lower = name.toLowerCase();
+  const food = [["palak", "#3f7d4a"], ["idli", "#fffaf0"], ["peanut", "#c48a4a"], ["chutney", "#c48a4a"], ["paneer", "#f2b25c"], ["egg", "#e9a23b"], ["fish", "#d4693a"], ["prawn", "#f08a6c"], ["rice", "#f3d37a"], ["biryani", "#e8a93f"], ["pulao", "#e9c66b"], ["mutton", "#8e3b28"], ["chicken", "#b95b32"], ["rajma", "#8c3a35"], ["chana", "#b9602f"]]
+    .find(([word]) => lower.includes(word));
+  const colour = food ? food[1] : "#eeb351";
+  const picture = svg("svg", { viewBox: "0 0 220 130", class: "plate", role: "img", "aria-label": `Illustration for ${name}` });
+  picture.append(
+    svg("ellipse", { cx: 110, cy: 70, rx: 92, ry: 55, fill: "#cbbcf5" }),
+    svg("ellipse", { cx: 110, cy: 65, rx: 90, ry: 52, fill: "#eee7ff" }),
+    svg("ellipse", { cx: 110, cy: 65, rx: 66, ry: 36, fill: colour }),
+  );
+  for (let i = 0; i < 14; i += 1) {
+    const x = 68 + ((i * 37) % 85);
+    const y = 45 + ((i * 23) % 40);
+    picture.append(svg("ellipse", { cx: x, cy: y, rx: 6, ry: 3.5, fill: i % 4 === 0 ? "#4d8b4f" : "#fff1c2", transform: `rotate(${i * 41} ${x} ${y})` }));
+  }
+  return picture;
+}
+
+// ---------- login and signup ----------
+function field(text, name, type, extra = {}) {
+  return el("label", {}, text, el("input", { name, type, required: true, ...extra }));
+}
+function select(text, name, values) {
+  return el("label", {}, text, el("select", { name }, ...values.map(([value, shown]) => el("option", { value, textContent: shown }))));
+}
+async function authScreen(signup) {
+  const stage = el("div", { className: "hero two" });
+  const lead = el("div", { className: "lead" });
+  const show = (pose) => {
+    lead.classList.remove("has-cover");
+    lead.replaceChildren(mascot("pip", pose, (found) => { if (found && pose === "cover") lead.classList.add("has-cover"); }));
+  };
+  show("");
+  const squad = el("div", { className: "squad" }, ...["bao", "luna", "kiko", "rumi", "dodo"].map((id) => el("div", {}, mascot(id))));
+  const password = el("input", { name: "password", type: "password", required: true, minLength: 10, maxLength: 128, autocomplete: signup ? "new-password" : "current-password" });
+  password.addEventListener("focus", () => { stage.classList.add("covering"); show("cover"); });
+  password.addEventListener("blur", () => { stage.classList.remove("covering"); show(""); });
+  const reveal = button("Show password", () => {
+    const hidden = password.type === "password";
+    password.type = hidden ? "text" : "password";
+    reveal.textContent = hidden ? "Hide password" : "Show password";
+  }, "btn ghost");
+  const submit = el("button", { type: "submit", className: "btn", textContent: signup ? "Create account" : "Log in" });
+  const form = el("form", {},
+    field("Email", "email", "email", { autocomplete: "email", maxLength: 254 }),
+    el("label", {}, "Password (10 to 128 characters)", password), reveal,
+    signup && field("Date of birth", "date_of_birth", "date", { max: localDate() }),
+    signup && select("Fitness level", "fitness_level", [["beginner", "Beginner"], ["intermediate", "Intermediate"], ["advanced", "Advanced"]]),
+    signup && select("Goal", "goal", [["general_exercise", "General exercise"], ["lose_weight", "Lose weight"], ["gain_weight", "Gain weight"]]),
+    signup && select("Diet", "diet_type", [["veg", "Veg"], ["non_veg", "Non-veg"]]),
+    submit,
+  );
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(submit, async () => {
+      const values = Object.fromEntries(new FormData(form));
+      if (signup) await api("/auth/signup", { method: "POST", body: values });
+      const result = await api("/auth/login", { method: "POST", form: { username: values.email, password: values.password } });
+      token = result.access_token;
+      sessionStorage.setItem("token", token);
+      password.blur();
+      stage.classList.add("cheering");
+      show("cheer");
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      await new Promise((done) => setTimeout(done, reduced ? 0 : 1200));
+      const allergies = await api("/me/allergies");
+      onboarding = signup || !allergies.confirmed;
+      location.hash = onboarding ? "#/avatar" : "#/home";
+    });
+  });
+  stage.append(
+    el("div", {}, lead, squad),
+    card(title(signup ? "Let's meet your companion" : "Welcome back!"), form,
+      el("p", {}, link(signup ? "Have an account? Log in" : "New here? Sign up", signup ? "#/login" : "#/signup", ""))),
+  );
+  return [stage];
+}
+
+// ---------- onboarding ----------
+async function avatarScreen() {
+  const [options, current] = await Promise.all([api("/avatars/options"), api("/me/avatar")]);
+  companion = current.companion;
+  const cards = options.companion.map((id) => {
+    const [name, vibe, tags] = COMPANIONS[id];
+    return el("label", { className: "card choice" }, mascot(id), el("h2", { textContent: name }), el("span", { textContent: vibe }), el("span", { className: "muted", textContent: tags }), el("input", { type: "radio", name: "companion", value: id, checked: id === companion }));
+  });
+  const save = el("button", { type: "submit", className: "btn", textContent: "Save companion" });
+  const form = el("form", {}, el("div", { className: "grid" }, ...cards), save);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(save, async () => {
+      const result = await api("/me/avatar", { method: "PUT", body: { companion: new FormData(form).get("companion") } });
+      companion = result.companion;
+      location.hash = onboarding ? "#/allergies" : "#/profile";
+    });
+  });
+  return [title("Choose your companion"), form];
+}
+async function choiceScreen(kind) {
+  const isAllergy = kind === "allergies";
+  const saved = await api(`/me/${kind}`);
+  const chosen = isAllergy ? saved.allergens : saved.equipment;
+  const box = (value, text, checked) => el("label", { className: "check" }, el("input", { type: "checkbox", value, checked }), text);
+  const items = (isAllergy ? ALLERGENS : EQUIPMENT).map((value) => box(value, nice(value), chosen.includes(value)));
+  const none = box("", isAllergy ? "I have no allergies" : "I have no equipment", isAllergy ? saved.confirmed && !chosen.length : false);
+  const save = el("button", { type: "submit", className: "btn", textContent: "Continue" });
+  const form = el("form", {}, el("div", { className: "grid" }, ...items, none), save);
+  const inputs = () => [...form.querySelectorAll("input")];
+  const update = () => { save.disabled = !inputs().some((input) => input.checked); };
+  form.addEventListener("change", (event) => {
+    if (event.target.checked) {
+      for (const input of inputs()) {
+        if (event.target.value === "" ? input.value !== "" : input.value === "") input.checked = false;
+      }
+    }
+    update();
+  });
+  update();
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(save, async () => {
+      const values = inputs().filter((input) => input.checked && input.value).map((input) => input.value);
+      await api(`/me/${kind}`, { method: "PUT", body: isAllergy ? { allergens: values } : { equipment: values } });
+      if (!onboarding) location.hash = "#/profile";
+      else if (isAllergy) location.hash = "#/equipment";
+      else { onboarding = false; location.hash = "#/home"; }
+    });
+  });
+  return [title(isAllergy ? "Your allergies" : "Your equipment"), card(isAllergy && note("We use this to keep your recipes safe."), form)];
+}
+
+// ---------- home, plan, session ----------
+async function homeScreen() {
+  const [avatar, sessions] = await Promise.all([api("/me/avatar"), api("/sessions")]);
+  companion = avatar.companion;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning!" : hour < 17 ? "Good afternoon!" : "Good evening!";
+  const today = sessions.find((s) => s.planned_date === localDate());
+  const open = today || sessions.find((s) => s.status !== "completed" && s.planned_date < localDate());
+  let nudge = "";
+  if (open) nudge = ACTIONS[(await api(`/sessions/${open.session_id}/next-action`)).action] || "";
+  return [
+    card(el("div", { className: "float" }, mascot(companion)), title(greeting), el("p", { textContent: LINES[new Date().getDate() % LINES.length] }), link("Change companion", "#/avatar", "")),
+    card(el("h2", { textContent: "Today's plan" }), note(today ? `${today.duration} minutes · ${nice(today.status)}` : "Nothing planned yet. That is okay."), nudge && el("p", { textContent: nudge }),
+      link(open ? "Open session" : "Make a plan", open ? `#/session/${open.session_id}` : "#/plan")),
+    card(el("h2", { textContent: "Recent sessions" }), sessions.length ? el("div", { className: "row" }, ...sessions.slice(0, 7).map((s) => link(`${s.planned_date}${s.status === "completed" ? " ✨" : ""}`, `#/session/${s.session_id}`, "btn ghost"))) : note("Your sessions will appear here.")),
+  ];
+}
+async function planScreen() {
+  const area = el("select", {}, ...AREAS.map((value) => el("option", { value, textContent: nice(value) })));
+  const minutes = el("input", { type: "number", min: 10, max: 90, step: 5, value: 20, required: true });
+  const output = el("div", { "aria-live": "polite" });
+  const preview = el("button", { type: "submit", className: "btn", textContent: "Preview plan" });
+  const form = el("form", {}, el("label", {}, "Body area", area), el("label", {}, "Minutes (10 to 90)", minutes), preview);
+  const clear = () => output.replaceChildren();
+  area.addEventListener("change", clear);
+  minutes.addEventListener("input", clear);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(preview, async () => {
+      const plan = await api("/plans/preview", { method: "POST", body: { area: area.value, minutes_available: Number(minutes.value) } });
+      const date = el("input", { type: "date", value: localDate(), min: localDate() });
+      const save = button("Save to my day", () => attempt(save, async () => {
+        const exercises = plan.exercises.map((x) => ({ exercise_id: x.exercise_id, planned_minutes: x.planned_minutes }));
+        const result = await api("/sessions", { method: "POST", body: { planned_date: date.value, exercises } });
+        location.hash = `#/session/${result.session_id}`;
+      }));
+      output.replaceChildren(card(
+        plan.message && el("p", { textContent: plan.message }),
+        el("ol", {}, ...plan.exercises.map((x) => el("li", { textContent: `${x.name} · ${x.planned_minutes} min` }))),
+        plan.exercises.length > 0 && el("div", { className: "stack" }, el("label", {}, "Date", date), save),
+      ));
+    });
+  });
+  return [title("Make a little time to move"), el("div", { className: "two" }, card(form), output)];
+}
+async function sessionScreen(id) {
+  const [session, versions, avatar] = await Promise.all([api(`/sessions/${id}`), api(`/sessions/${id}/versions`), api("/me/avatar")]);
+  companion = avatar.companion;
+  const done = session.status === "completed";
+  let locked = done || session.exercises.some((x) => x.completed);
+  const changers = [];
+  const rows = session.exercises.map((x) => {
+    const status = el("span", { className: "muted", textContent: x.completed ? "Done ✨" : "" });
+    const send = (control, outcome) => attempt(control, async () => {
+      await api(`/sessions/${id}/exercises/${x.exercise_id}/feedback`, { method: "POST", body: { outcome } });
+      status.textContent = outcome === "completed" ? "Done ✨" : "Skipped";
+      locked = true;
+      for (const changer of changers) changer.disabled = true;
+      say(outcome === "completed" ? "Lovely work!" : "No problem, it happens.");
+    });
+    const yes = button("Done", () => send(yes, "completed"));
+    const no = button("Skip", () => send(no, "skipped"), "btn ghost");
+    return card(el("h2", { textContent: x.name }), note(`${x.planned_minutes} min`), el("div", { className: "row" }, !done && yes, !done && no, status));
+  });
+  const change = (text, action) => {
+    const control = button(text, () => attempt(control, async () => { await action(); await render(); }), "btn ghost");
+    control.disabled = locked;
+    changers.push(control);
+    return control;
+  };
+  const shorter = change("Make it shorter", () => api(`/sessions/${id}`, { method: "PUT", body: { exercises: session.exercises.map((x) => ({ exercise_id: x.exercise_id, planned_minutes: Math.max(1, Math.round(x.planned_minutes * 0.7)) })) } }));
+  const finish = button("Finish session", () => attempt(finish, async () => {
+    await api(`/sessions/${id}/complete`, { method: "POST" });
+    view.replaceChildren(card(el("div", { className: "cheering" }, mascot(companion, "cheer")), title("You made time for yourself!"), note("That is worth celebrating."), link("Back home", "#/home")));
+    view.focus();
+  }));
+  const history = card(el("h2", { textContent: "Version history" }), ...versions.map((v) => el("div", { className: "row" },
+    el("span", { textContent: `Version ${v.version}: ${v.exercises.reduce((sum, x) => sum + x.planned_minutes, 0)} min` }),
+    !done && v.version !== versions[versions.length - 1].version && change("Restore", () => api(`/sessions/${id}/revert/${v.version}`, { method: "POST" })))));
+  return [title(`Your session · ${session.planned_date}`), done && card(mascot(companion, "cheer"), note("Completed. Lovely work.")), ...rows, !done && el("div", { className: "row" }, finish, shorter), history];
+}
+
+// ---------- recipes, reminders, profile ----------
+async function recipesScreen() {
+  let recipes;
+  try { recipes = await api("/recipes/safe"); } catch (error) {
+    if (error.status !== 409) throw error;
+    return [title("Recipes"), card(note(error.message), link("Confirm your allergies first", "#/allergies"))];
+  }
+  if (!recipes.length) return [title("Recipes"), card(note("No dishes match your choices yet."))];
+  return [title("Recipes"), el("div", { className: "grid" }, ...recipes.map((r) => card(plate(r.dish_name), el("h2", { textContent: r.dish_name }),
+    el("p", {}, el("span", { className: r.diet_type === "veg" ? "veg" : "nonveg" }), `${r.diet_type === "veg" ? "Veg" : "Non-veg"}${r.cost === null ? "" : ` · about ₹${r.cost}`}`),
+    link("View recipe", `#/recipe/${r.recipe_id}`))))];
+}
+async function recipeScreen(id) {
+  const r = await api(`/recipes/${id}`);
+  return [title(r.dish_name), card(plate(r.dish_name), note(`${r.diet_type === "veg" ? "Veg" : "Non-veg"}${r.cost === null ? "" : ` · about ₹${r.cost}`}`), el("p", { textContent: r.steps }),
+    el("p", { textContent: r.allergens.length ? `Contains: ${r.allergens.map(nice).join(", ")}` : "No allergens listed." }), link("All recipes", "#/recipes", "btn ghost"))];
+}
+async function remindersScreen() {
+  const reminders = await api("/me/reminders");
+  return [title("Reminders"), ...(reminders.length ? reminders.map((r) => {
+    const read = button("Mark as read", () => attempt(read, async () => { await api(`/me/reminders/${r.reminder_id}/read`, { method: "POST" }); await render(); }), "btn ghost");
+    return card(el("p", { textContent: `${r.read_at ? "" : "● "}${r.message}` }), el("div", { className: "row" }, link("Open session", `#/session/${r.session_id}`), !r.read_at && read));
+  }) : [card(note("No reminders right now."))])];
+}
+async function profileScreen() {
+  const [me, settings] = await Promise.all([api("/me"), api("/me/settings")]);
+  const days = el("input", { type: "number", min: 1, max: 14, value: settings.missed_threshold_days, required: true });
+  const enabled = el("input", { type: "checkbox", checked: settings.reminders_enabled });
+  const save = el("button", { type: "submit", className: "btn", textContent: "Save settings" });
+  const form = el("form", {}, el("label", {}, "Days late before a shorter session is offered", days), el("label", { className: "check" }, enabled, "Reminders on"), save);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(save, async () => {
+      await api("/me/settings", { method: "PUT", body: { missed_threshold_days: Number(days.value), reminders_enabled: enabled.checked } });
+      say("Settings saved.");
+    });
+  });
+  return [title("Your profile"),
+    card(note(`${nice(me.fitness_level)} · ${nice(me.goal)} · ${nice(me.diet_type)}`), el("div", { className: "row" }, link("Companion", "#/avatar"), link("Allergies", "#/allergies"), link("Equipment", "#/equipment"))),
+    card(form), button("Log out", () => logout(), "btn ghost")];
+}
+
+// ---------- router ----------
+const SCREENS = {
+  login: () => authScreen(false), signup: () => authScreen(true), avatar: avatarScreen,
+  allergies: () => choiceScreen("allergies"), equipment: () => choiceScreen("equipment"),
+  home: homeScreen, plan: planScreen, session: sessionScreen, recipes: recipesScreen,
+  recipe: recipeScreen, reminders: remindersScreen, profile: profileScreen,
+};
+async function render() {
+  const current = ++turn;
+  let [name, id] = location.hash.slice(2).split("/");
+  if (!SCREENS[name]) name = token ? "home" : "login";
+  const open = name === "login" || name === "signup";
+  if (!open && !token) { location.hash = "#/login"; return; }
+  nav.hidden = open || onboarding;
+  nav.replaceChildren(...["home", "plan", "recipes", "reminders", "profile"].map((page) => {
+    const item = link(nice(page), `#/${page}`, "");
+    if (page === name) item.setAttribute("aria-current", "page");
+    return item;
+  }));
+  say(flash);
+  flash = "";
+  view.replaceChildren(note("Loading…"));
+  try {
+    const content = await SCREENS[name](id);
+    if (current !== turn) return;
+    view.replaceChildren(...content.filter(Boolean));
+  } catch (error) {
+    if (current !== turn) return;
+    say(error.message);
+    view.replaceChildren(card(button("Try again", () => render())));
+  }
+}
+
+const themeButton = document.getElementById("theme");
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  themeButton.textContent = dark ? "Light mode" : "Dark mode";
+}
+setTheme(matchMedia("(prefers-color-scheme: dark)").matches);
+themeButton.addEventListener("click", () => setTheme(document.documentElement.dataset.theme !== "dark"));
+window.addEventListener("hashchange", () => { render(); view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+render();
