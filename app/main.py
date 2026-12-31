@@ -1,13 +1,16 @@
 from collections.abc import Callable, Generator
 from datetime import date
 import logging
+from pathlib import Path
+import re
 from typing import Annotated, Literal
 
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from app.auth import (
@@ -111,8 +114,37 @@ class SettingsRequest(BaseModel):
     reminders_enabled: StrictBool
 
 
+COMPANIONS = ["pip", "bao", "luna", "kiko", "rumi", "dodo"]
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+    "form-action 'self'; object-src 'none'"
+)
+
+
+class AvatarRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    companion: Literal["pip", "bao", "luna", "kiko", "rumi", "dodo"]
+
+
+def recipe_slug(name: str) -> str:
+    """Turn a dish name into a lowercase, hyphenated slug."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
 app = FastAPI()
 logger = logging.getLogger("fitnessai")
+
+
+@app.middleware("http")
+async def web_security_headers(request, call_next):
+    """Apply a strict content policy to the web pages only."""
+    response = await call_next(request)
+    if request.url.path.startswith("/web"):
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def get_conn() -> Generator:
@@ -469,10 +501,124 @@ def read_safe_recipes(
             status_code=409,
             detail="Please confirm your allergies before viewing recipes",
         )
+    ids = [recipe_id for recipe_id, _ in safe_recipes(conn, user_id)]
+    rows = conn.execute(
+        """
+        SELECT recipe_id, dish_name, diet_type, cost
+        FROM recipes
+        WHERE recipe_id = ANY(%s::int[])
+        ORDER BY dish_name
+        """,
+        (ids,),
+    ).fetchall()
     return [
-        {"recipe_id": recipe_id, "dish_name": dish_name}
-        for recipe_id, dish_name in safe_recipes(conn, user_id)
+        {
+            "recipe_id": row[0],
+            "dish_name": row[1],
+            "diet_type": row[2],
+            "cost": row[3],
+            "slug": recipe_slug(row[1]),
+        }
+        for row in rows
     ]
+
+
+@app.get("/recipes/{recipe_id}")
+def read_recipe(
+    recipe_id: int,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Return one recipe, only if it is safe for the user."""
+    if not allergies_confirmed(conn, user_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Please confirm your allergies before viewing recipes",
+        )
+    if recipe_id not in {safe_id for safe_id, _ in safe_recipes(conn, user_id)}:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    row = conn.execute(
+        """
+        SELECT dish_name, diet_type, cost, steps
+        FROM recipes
+        WHERE recipe_id = %s
+        """,
+        (recipe_id,),
+    ).fetchone()
+    allergens = conn.execute(
+        """
+        SELECT allergen
+        FROM recipe_allergens
+        WHERE recipe_id = %s
+        ORDER BY allergen
+        """,
+        (recipe_id,),
+    ).fetchall()
+    return {
+        "recipe_id": recipe_id,
+        "dish_name": row[0],
+        "diet_type": row[1],
+        "cost": row[2],
+        "steps": row[3],
+        "slug": recipe_slug(row[0]),
+        "allergens": [item[0] for item in allergens],
+    }
+
+
+@app.get("/avatars/options")
+def avatar_options() -> dict:
+    """List the companions a user can choose."""
+    return {"companion": COMPANIONS}
+
+
+@app.get("/me/avatar")
+def read_avatar(
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Return the user's companion, or the default one."""
+    row = conn.execute(
+        """
+        SELECT a.avatar_name
+        FROM users u
+        LEFT JOIN avatars a ON a.avatar_id = u.avatar_id
+        WHERE u.user_id = %s
+        """,
+        (user_id,),
+    ).fetchone()
+    return {"companion": row[0] if row[0] in COMPANIONS else "pip"}
+
+
+@app.put("/me/avatar")
+def update_avatar(
+    request: AvatarRequest,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """Store the user's companion."""
+    try:
+        conn.execute(
+            """
+            INSERT INTO avatars (avatar_name) VALUES (%s)
+            ON CONFLICT (avatar_name) DO NOTHING
+            """,
+            (request.companion,),
+        )
+        conn.execute(
+            """
+            UPDATE users
+            SET avatar_id = (
+                SELECT avatar_id FROM avatars WHERE avatar_name = %s
+            )
+            WHERE user_id = %s
+            """,
+            (request.companion, user_id),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"companion": request.companion}
 
 
 @app.post("/plans/preview")
@@ -514,6 +660,33 @@ def create_saved_session(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"session_id": session_id}
+
+
+@app.get("/sessions")
+def read_sessions(
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> list[dict]:
+    """List the user's most recent sessions."""
+    rows = conn.execute(
+        """
+        SELECT session_id, planned_date, status, duration
+        FROM workout_sessions
+        WHERE user_id = %s
+        ORDER BY planned_date DESC, session_id DESC
+        LIMIT 30
+        """,
+        (user_id,),
+    ).fetchall()
+    return [
+        {
+            "session_id": row[0],
+            "planned_date": row[1].isoformat(),
+            "status": row[2],
+            "duration": row[3],
+        }
+        for row in rows
+    ]
 
 
 @app.get("/sessions/{session_id}")
@@ -630,3 +803,12 @@ def mark_session_completed(
         "status": "completed",
         "newly_completed": newly_completed,
     }
+
+
+@app.get("/", include_in_schema=False)
+def web_home() -> RedirectResponse:
+    """Send visitors to the web app."""
+    return RedirectResponse("/web/")
+
+
+app.mount("/web", StaticFiles(directory=WEB_DIR, html=True), name="web")
