@@ -83,11 +83,9 @@ function logout(text = "") {
   if (location.hash === "#/login") render(); else location.hash = "#/login";
 }
 
-// Tries <name>.webp, .png, .jpg, then shows the first letter.
-function mascot(id, pose = "", onPose) {
-  const base = pose ? `${id}-${pose}` : id;
-  const names = [`${base}.webp`, `${base}.png`, `${base}.jpg`];
-  if (pose) names.push(`${id}.webp`, `${id}.png`, `${id}.jpg`);
+// Shows <id>-<pose>.webp, falls back to idle, then to the first letter.
+function mascot(id, pose = "idle", onPose) {
+  const names = [...new Set([`${id}-${pose}.webp`, `${id}-idle.webp`])];
   const image = el("img", { className: "mascot", alt: COMPANIONS[id][0], draggable: false });
   let index = 0;
   image.addEventListener("error", () => {
@@ -95,7 +93,7 @@ function mascot(id, pose = "", onPose) {
     if (index < names.length) image.src = `img/${names[index]}`;
     else image.replaceWith(el("span", { className: "fallback", textContent: COMPANIONS[id][0][0] }));
   });
-  if (onPose) image.addEventListener("load", () => onPose(index < 3));
+  if (onPose) image.addEventListener("load", () => onPose(index === 0));
   image.src = `img/${names[0]}`;
   return image;
 }
@@ -106,6 +104,13 @@ function svg(tag, attributes) {
   return node;
 }
 function plate(name) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const photo = el("img", { className: "dish", alt: name, loading: "lazy" });
+  photo.addEventListener("error", () => photo.replaceWith(drawing(name)));
+  photo.src = `img/recipes/${slug}.webp`;
+  return photo;
+}
+function drawing(name) {
   const lower = name.toLowerCase();
   const food = [["palak", "#3f7d4a"], ["idli", "#fffaf0"], ["peanut", "#c48a4a"], ["chutney", "#c48a4a"], ["paneer", "#f2b25c"], ["egg", "#e9a23b"], ["fish", "#d4693a"], ["prawn", "#f08a6c"], ["rice", "#f3d37a"], ["biryani", "#e8a93f"], ["pulao", "#e9c66b"], ["mutton", "#8e3b28"], ["chicken", "#b95b32"], ["rajma", "#8c3a35"], ["chana", "#b9602f"]]
     .find(([word]) => lower.includes(word));
@@ -136,13 +141,17 @@ async function authScreen(signup) {
   const lead = el("div", { className: "lead" });
   const show = (pose) => {
     lead.classList.remove("has-cover");
-    lead.replaceChildren(mascot("pip", pose, (found) => { if (found && pose === "cover") lead.classList.add("has-cover"); }));
+    const jacks = pose === "exercise" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    lead.classList.toggle("jacks", jacks);
+    if (jacks) lead.replaceChildren(mascot("pip", "jj1"), mascot("pip", "jj2"));
+    else lead.replaceChildren(mascot("pip", pose, (found) => { if (found && pose === "cover") lead.classList.add("has-cover"); }));
   };
-  show("");
+  const rest = signup ? "idle" : "exercise";
+  show(rest);
   const squad = el("div", { className: "squad" }, ...["bao", "luna", "kiko", "rumi", "dodo"].map((id) => el("div", {}, mascot(id))));
   const password = el("input", { name: "password", type: "password", required: true, minLength: 10, maxLength: 128, autocomplete: signup ? "new-password" : "current-password" });
   password.addEventListener("focus", () => { stage.classList.add("covering"); show("cover"); });
-  password.addEventListener("blur", () => { stage.classList.remove("covering"); show(""); });
+  password.addEventListener("blur", () => { stage.classList.remove("covering"); show(rest); });
   const reveal = button("Show password", () => {
     const hidden = password.type === "password";
     password.type = hidden ? "text" : "password";

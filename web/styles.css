@@ -41,7 +41,7 @@ input, select { font: inherit; min-height: 48px; width: 100%; padding: 8px 14px;
 .mascot { width: 96px; height: 110px; object-fit: contain; display: block; margin: 0 auto; }
 .fallback { display: grid; place-items: center; width: 80px; height: 80px; margin: 0 auto; border-radius: 50%; background: #dccfff; color: #2a2250; font-size: 32px; font-weight: 800; }
 .hero { max-width: 520px; margin: 0 auto; }
-.lead { height: 190px; display: grid; align-items: end; position: relative; z-index: 1; margin-bottom: -20px; transition: transform .3s; }
+.lead { height: 190px; display: grid; align-items: end; position: relative; z-index: 1; margin-bottom: 6px; transition: transform .3s; }
 .lead .mascot { width: 180px; height: 190px; animation: jump 1.8s ease-in-out infinite; }
 .squad { height: 96px; align-items: end; display: flex; justify-content: center; margin-top: -4px; }
 .squad > * { width: 20%; max-width: 92px; }
@@ -52,6 +52,11 @@ input, select { font: inherit; min-height: 48px; width: 100%; padding: 8px 14px;
 .lead.has-cover .mascot { animation: none; }
 .cheering .mascot { animation: jump .5s ease-in-out infinite !important; }
 .float { animation: sway 4s ease-in-out infinite; }
+.lead > * { grid-area: 1 / 1; }
+.lead.jacks .mascot { animation: flip .9s steps(1, end) infinite; }
+.lead.jacks .mascot + .mascot { animation-delay: -.45s; }
+@keyframes flip { 0% { opacity: 1; } 50% { opacity: 0; } }
+.dish { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 20px; }
 
 .choice { text-align: center; cursor: pointer; }
 .choice:has(input:checked) { border: 3px solid var(--primary); }
