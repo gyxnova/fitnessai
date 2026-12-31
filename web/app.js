@@ -29,6 +29,18 @@ let onboarding = false;
 let flash = "";
 let turn = 0;
 
+const THEMES = { pip: "Warm sand", bao: "Petal rose", luna: "Soft lilac", kiko: "Honey oat", rumi: "Apricot clay", dodo: "Garden sage" };
+const ICONS = {
+  home: "m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm6 11v-7h6v7",
+  plan: "M4 5h16a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1Zm-1 4h18M8 3v4m8-4v4m-8 7h2m4 0h2",
+  recipes: "M3 12h18a8 8 0 0 1-6 8H9a8 8 0 0 1-6-8Zm6 8v1h6v-1M8 8c-2-2 2-3 0-5m4 5c-2-2 2-3 0-5m4 5c-2-2 2-3 0-5",
+  reminders: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0",
+  profile: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
+  heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z",
+  spark: "M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10-6 0-10-4-10-10Z",
+  dumbbell: "m6 6 12 12M3 8l5-5M2 5l3-3m11 19 5-5m-2 6 3-3",
+};
+
 // ---------- helpers ----------
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -39,6 +51,21 @@ function el(tag, props = {}, ...children) {
   }
   node.append(...children.filter((child) => child !== null && child !== false));
   return node;
+}
+function icon(name, className = "") {
+  const picture = svg("svg", { viewBox: "0 0 24 24", class: `icon ${className}`, "aria-hidden": "true" });
+  picture.append(svg("path", { d: ICONS[name] }));
+  return picture;
+}
+// The companion also picks the light colour theme.
+function setTheming(id) { document.documentElement.dataset.companion = id; }
+function heading(name, text, sub) {
+  return el("div", { className: "heading" }, el("span", { className: `badge ${name}` }, icon(name)), el("div", {}, el("h2", { textContent: text }), sub && note(sub)));
+}
+// Companion with halo rings and floating icons around it.
+function halo(...children) {
+  return el("div", { className: "stage" }, el("span", { className: "ring" }), el("span", { className: "ring dashed" }),
+    icon("dumbbell", "deco one"), icon("heart", "deco two"), icon("spark", "deco three"), icon("spark", "deco four"), ...children);
 }
 const card = (...children) => el("section", { className: "card" }, ...children);
 const button = (text, onclick, className = "btn") => el("button", { type: "button", className, textContent: text, onclick });
@@ -83,11 +110,9 @@ function logout(text = "") {
   if (location.hash === "#/login") render(); else location.hash = "#/login";
 }
 
-// Tries <name>.webp, .png, .jpg, then shows the first letter.
-function mascot(id, pose = "", onPose) {
-  const base = pose ? `${id}-${pose}` : id;
-  const names = [`${base}.webp`, `${base}.png`, `${base}.jpg`];
-  if (pose) names.push(`${id}.webp`, `${id}.png`, `${id}.jpg`);
+// Shows <id>-<pose>.webp, falls back to idle, then to the first letter.
+function mascot(id, pose = "idle", onPose) {
+  const names = [...new Set([`${id}-${pose}.webp`, `${id}-idle.webp`])];
   const image = el("img", { className: "mascot", alt: COMPANIONS[id][0], draggable: false });
   let index = 0;
   image.addEventListener("error", () => {
@@ -95,7 +120,7 @@ function mascot(id, pose = "", onPose) {
     if (index < names.length) image.src = `img/${names[index]}`;
     else image.replaceWith(el("span", { className: "fallback", textContent: COMPANIONS[id][0][0] }));
   });
-  if (onPose) image.addEventListener("load", () => onPose(index < 3));
+  if (onPose) image.addEventListener("load", () => onPose(index === 0));
   image.src = `img/${names[0]}`;
   return image;
 }
@@ -106,6 +131,13 @@ function svg(tag, attributes) {
   return node;
 }
 function plate(name) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const photo = el("img", { className: "dish", alt: name, loading: "lazy" });
+  photo.addEventListener("error", () => photo.replaceWith(drawing(name)));
+  photo.src = `img/recipes/${slug}.webp`;
+  return photo;
+}
+function drawing(name) {
   const lower = name.toLowerCase();
   const food = [["palak", "#3f7d4a"], ["idli", "#fffaf0"], ["peanut", "#c48a4a"], ["chutney", "#c48a4a"], ["paneer", "#f2b25c"], ["egg", "#e9a23b"], ["fish", "#d4693a"], ["prawn", "#f08a6c"], ["rice", "#f3d37a"], ["biryani", "#e8a93f"], ["pulao", "#e9c66b"], ["mutton", "#8e3b28"], ["chicken", "#b95b32"], ["rajma", "#8c3a35"], ["chana", "#b9602f"]]
     .find(([word]) => lower.includes(word));
@@ -136,13 +168,17 @@ async function authScreen(signup) {
   const lead = el("div", { className: "lead" });
   const show = (pose) => {
     lead.classList.remove("has-cover");
-    lead.replaceChildren(mascot("pip", pose, (found) => { if (found && pose === "cover") lead.classList.add("has-cover"); }));
+    const jacks = pose === "exercise" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    lead.classList.toggle("jacks", jacks);
+    if (jacks) lead.replaceChildren(mascot("pip", "jj1"), mascot("pip", "jj2"));
+    else lead.replaceChildren(mascot("pip", pose, (found) => { if (found && pose === "cover") lead.classList.add("has-cover"); }));
   };
-  show("");
+  const rest = signup ? "idle" : "exercise";
+  show(rest);
   const squad = el("div", { className: "squad" }, ...["bao", "luna", "kiko", "rumi", "dodo"].map((id) => el("div", {}, mascot(id))));
   const password = el("input", { name: "password", type: "password", required: true, minLength: 10, maxLength: 128, autocomplete: signup ? "new-password" : "current-password" });
   password.addEventListener("focus", () => { stage.classList.add("covering"); show("cover"); });
-  password.addEventListener("blur", () => { stage.classList.remove("covering"); show(""); });
+  password.addEventListener("blur", () => { stage.classList.remove("covering"); show(rest); });
   const reveal = button("Show password", () => {
     const hidden = password.type === "password";
     password.type = hidden ? "text" : "password";
@@ -177,7 +213,7 @@ async function authScreen(signup) {
     });
   });
   stage.append(
-    el("div", {}, lead, squad),
+    halo(el("div", { className: "cast" }, lead, squad)),
     card(title(signup ? "Let's meet your companion" : "Welcome back!"), form,
       el("p", {}, link(signup ? "Have an account? Log in" : "New here? Sign up", signup ? "#/login" : "#/signup", ""))),
   );
@@ -190,10 +226,12 @@ async function avatarScreen() {
   companion = current.companion;
   const cards = options.companion.map((id) => {
     const [name, vibe, tags] = COMPANIONS[id];
-    return el("label", { className: "card choice" }, mascot(id), el("h2", { textContent: name }), el("span", { textContent: vibe }), el("span", { className: "muted", textContent: tags }), el("input", { type: "radio", name: "companion", value: id, checked: id === companion }));
+    return el("label", { className: "card choice", "data-theme-of": id }, mascot(id), el("h2", { textContent: name }), el("span", { textContent: vibe }), el("span", { className: "muted", textContent: tags }), el("strong", { className: "palette", textContent: THEMES[id] }), el("input", { type: "radio", name: "companion", value: id, checked: id === companion }));
   });
   const save = el("button", { type: "submit", className: "btn", textContent: "Save companion" });
-  const form = el("form", {}, el("div", { className: "grid" }, ...cards), save);
+  const form = el("form", {}, el("div", { className: "grid companions" }, ...cards), save);
+  setTheming(companion);
+  form.addEventListener("change", (event) => setTheming(event.target.value));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     attempt(save, async () => {
@@ -247,11 +285,29 @@ async function homeScreen() {
   const open = today || sessions.find((s) => s.status !== "completed" && s.planned_date < localDate());
   let nudge = "";
   if (open) nudge = ACTIONS[(await api(`/sessions/${open.session_id}/next-action`)).action] || "";
+  setTheming(companion);
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(monday);
+    day.setDate(monday.getDate() + i);
+    const key = localDate(day);
+    const found = sessions.filter((x) => x.planned_date === key);
+    const state = found.some((x) => x.status === "completed") ? "done" : found.length ? "planned" : "open";
+    return el("div", { className: "day" }, el("span", { textContent: day.toLocaleDateString("en-US", { weekday: "short" }).slice(0, 2) }),
+      el("span", { className: `dot ${state}${key === localDate() ? " today" : ""}`, textContent: state === "done" ? "✓" : "•", role: "img", "aria-label": `${key}: ${state}` }));
+  });
+  const goPlan = () => link(open ? "Open session" : "Make a plan", open ? `#/session/${open.session_id}` : "#/plan");
   return [
-    card(el("div", { className: "float" }, mascot(companion)), title(greeting), el("p", { textContent: LINES[new Date().getDate() % LINES.length] }), link("Change companion", "#/avatar", "")),
-    card(el("h2", { textContent: "Today's plan" }), note(today ? `${today.duration} minutes · ${nice(today.status)}` : "Nothing planned yet. That is okay."), nudge && el("p", { textContent: nudge }),
-      link(open ? "Open session" : "Make a plan", open ? `#/session/${open.session_id}` : "#/plan")),
-    card(el("h2", { textContent: "Recent sessions" }), sessions.length ? el("div", { className: "row" }, ...sessions.slice(0, 7).map((s) => link(`${s.planned_date}${s.status === "completed" ? " ✨" : ""}`, `#/session/${s.session_id}`, "btn ghost"))) : note("Your sessions will appear here.")),
+    el("section", { className: "banner" },
+      el("div", {}, el("span", { className: "chip", textContent: new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) }),
+        title(greeting), el("p", { className: "big", textContent: "Let's move with kindness." }), note(LINES[new Date().getDate() % LINES.length]), goPlan()),
+      halo(el("div", { className: "float" }, mascot(companion)), link(`${COMPANIONS[companion][0]}, your companion ›`, "#/avatar", "chip change"))),
+    el("div", { className: "two" },
+      card(heading("dumbbell", "Today's plan", "A little time just for you"), el("p", { textContent: today ? `${today.duration} minutes · ${nice(today.status)}` : "Nothing planned yet. That is okay." }), nudge && el("p", { textContent: nudge }), goPlan()),
+      card(heading("plan", "Your week", "A gentle look at what's ahead"), el("div", { className: "week" }, ...week))),
+    card(heading("recipes", "Find something nourishing", "Indian recipes that fit your choices."), link("Explore recipes", "#/recipes", "btn ghost")),
+    sessions.length > 0 && card(heading("spark", "Recent sessions"), el("div", { className: "row" }, ...sessions.slice(0, 7).map((x) => link(`${x.planned_date}${x.status === "completed" ? " ✓" : ""}`, `#/session/${x.session_id}`, "btn ghost")))),
   ];
 }
 async function planScreen() {
@@ -368,6 +424,18 @@ const SCREENS = {
   home: homeScreen, plan: planScreen, session: sessionScreen, recipes: recipesScreen,
   recipe: recipeScreen, reminders: remindersScreen, profile: profileScreen,
 };
+function drawNav(name) {
+  const links = ["home", "plan", "recipes", "reminders", "profile"].map((page) => {
+    const item = el("a", { href: `#/${page}` }, icon(page), el("span", { textContent: nice(page) }));
+    if (page === name || (page === "plan" && name === "session") || (page === "recipes" && name === "recipe")) item.setAttribute("aria-current", "page");
+    return item;
+  });
+  nav.replaceChildren(
+    el("div", { className: "side brand" }, "Fitness", el("span", { textContent: "AI" }), el("small", { textContent: "Move with kindness" })),
+    ...links,
+    el("div", { className: "side pal" }, mascot(companion), el("strong", { textContent: `${COMPANIONS[companion][0]}, your pal` }), link("Change companion", "#/avatar", "")),
+  );
+}
 async function render() {
   const current = ++turn;
   let [name, id] = location.hash.slice(2).split("/");
@@ -375,11 +443,15 @@ async function render() {
   const open = name === "login" || name === "signup";
   if (!open && !token) { location.hash = "#/login"; return; }
   nav.hidden = open || onboarding;
-  nav.replaceChildren(...["home", "plan", "recipes", "reminders", "profile"].map((page) => {
-    const item = link(nice(page), `#/${page}`, "");
-    if (page === name) item.setAttribute("aria-current", "page");
-    return item;
-  }));
+  document.body.classList.toggle("has-nav", !nav.hidden);
+  if (open) setTheming("pip");
+  else {
+    // Restore the saved companion colours, loading them once after a refresh.
+    try { companion = (await api("/me/avatar")).companion; } catch { /* the screen reports errors */ }
+    if (current !== turn) return;
+    setTheming(companion);
+  }
+  drawNav(name);
   say(flash);
   flash = "";
   view.replaceChildren(note("Loading…"));

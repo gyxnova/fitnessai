@@ -1,1 +1,0 @@
-24 recipe illustrations generated from a single 5x5 food collage. The last row contains four dishes. Files are 512x512 WebP images. The dish-to-filename mapping follows the requested recipe list order.
