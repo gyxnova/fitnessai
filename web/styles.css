@@ -120,3 +120,20 @@ input, select { font: inherit; min-height: 48px; width: 100%; padding: 8px 14px;
 @keyframes sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 #view:focus, #view:focus-visible { outline: none; }
+:root[data-theme="dark"][data-companion="pip"], :root[data-theme="dark"] [data-theme-of="pip"] { --bg: linear-gradient(135deg, #1d1512, #2a1d17); --card: #2f221c; --hero: #2f221c; --field: #2a1d17; --soft: #3d2b22; --line: #5f4638; --halo: #48301f; --primary: #a85a34; --primary-2: #8a4527; --accent: #ffc9a3; --muted: #d3cbd6; }
+:root[data-theme="dark"][data-companion="bao"], :root[data-theme="dark"] [data-theme-of="bao"] { --bg: linear-gradient(135deg, #1e1218, #2b1822); --card: #321e29; --hero: #321e29; --field: #2b1822; --soft: #412634; --line: #674052; --halo: #4a2638; --primary: #a8446f; --primary-2: #8c3259; --accent: #ffbcd8; --muted: #d3cbd6; }
+:root[data-theme="dark"][data-companion="luna"], :root[data-theme="dark"] [data-theme-of="luna"] { --bg: linear-gradient(135deg, #17132b, #241b3d); --card: #2c2548; --hero: #2c2548; --field: #241b3d; --soft: #372e53; --line: #594e78; --halo: #3d325e; --primary: #6b4ee6; --primary-2: #5a3fd1; --accent: #d8cbff; --muted: #d3cbd6; }
+:root[data-theme="dark"][data-companion="kiko"], :root[data-theme="dark"] [data-theme-of="kiko"] { --bg: linear-gradient(135deg, #1a170d, #272212); --card: #2e2916; --hero: #2e2916; --field: #272212; --soft: #3b341d; --line: #62582f; --halo: #463d1b; --primary: #86650f; --primary-2: #6d5209; --accent: #f7d874; --muted: #d3cbd6; }
+:root[data-theme="dark"][data-companion="rumi"], :root[data-theme="dark"] [data-theme-of="rumi"] { --bg: linear-gradient(135deg, #1f130f, #2e1b14); --card: #361f18; --hero: #361f18; --field: #2e1b14; --soft: #46291f; --line: #6e4434; --halo: #52291c; --primary: #b04a2c; --primary-2: #933b20; --accent: #ffc1a8; --muted: #d3cbd6; }
+:root[data-theme="dark"][data-companion="dodo"], :root[data-theme="dark"] [data-theme-of="dodo"] { --bg: linear-gradient(135deg, #101a14, #17251c); --card: #1d2d22; --hero: #1d2d22; --field: #17251c; --soft: #263a2c; --line: #43604b; --halo: #2a4433; --primary: #3f7a4c; --primary-2: #31633d; --accent: #b4e6c0; --muted: #d3cbd6; }
+.coach { text-align: center; scroll-margin-top: 12px; }
+.coach-stage { display: flex; justify-content: center; align-items: flex-end; gap: 8px; }
+.coach-figure { width: 100%; max-width: 360px; min-width: 0; }
+.limb { fill: none; stroke: var(--primary); stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+.limb.far { opacity: .5; }
+.coach-head { fill: var(--primary); }
+.floor { stroke: var(--line); stroke-width: 3; stroke-linecap: round; }
+.buddy { width: 90px; flex: none; }
+.buddy .mascot { width: 90px; }
+.buddy.moving .mascot { animation: jump 2s ease-in-out infinite; }
+.recipe-list li { margin-bottom: 8px; }

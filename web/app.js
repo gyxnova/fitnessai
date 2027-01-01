@@ -58,7 +58,10 @@ function icon(name, className = "") {
   return picture;
 }
 // The companion also picks the light colour theme.
-function setTheming(id) { document.documentElement.dataset.companion = id; }
+function setTheming(id) {
+  document.documentElement.dataset.companion = id;
+  localStorage.setItem("companion", id);
+}
 function heading(name, text, sub) {
   return el("div", { className: "heading" }, el("span", { className: `badge ${name}` }, icon(name)), el("div", {}, el("h2", { textContent: text }), sub && note(sub)));
 }
@@ -344,6 +347,9 @@ async function sessionScreen(id) {
   const done = session.status === "completed";
   let locked = done || session.exercises.some((x) => x.completed);
   const changers = [];
+  const coach = makeCoach(mascot(companion));
+  const first = session.exercises.find((x) => !x.completed) || session.exercises[0];
+  if (first) coach.play(first.name, first.planned_minutes, false);
   const rows = session.exercises.map((x) => {
     const status = el("span", { className: "muted", textContent: x.completed ? "Done ✨" : "" });
     const send = (control, outcome) => attempt(control, async () => {
@@ -355,7 +361,10 @@ async function sessionScreen(id) {
     });
     const yes = button("Done", () => send(yes, "completed"));
     const no = button("Skip", () => send(no, "skipped"), "btn ghost");
-    return card(el("h2", { textContent: x.name }), note(`${x.planned_minutes} min`), el("div", { className: "row" }, !done && yes, !done && no, status));
+    return card(el("h2", { textContent: x.name }), note(`${x.planned_minutes} min`), el("div", { className: "row" }, button("Do it with me", () => {
+      coach.play(x.name, x.planned_minutes, true);
+      coach.node.scrollIntoView({ block: "start" });
+    }, "btn ghost"), !done && yes, !done && no, status));
   });
   const change = (text, action) => {
     const control = button(text, () => attempt(control, async () => { await action(); await render(); }), "btn ghost");
@@ -372,7 +381,7 @@ async function sessionScreen(id) {
   const history = card(el("h2", { textContent: "Version history" }), ...versions.map((v) => el("div", { className: "row" },
     el("span", { textContent: `Version ${v.version}: ${v.exercises.reduce((sum, x) => sum + x.planned_minutes, 0)} min` }),
     !done && v.version !== versions[versions.length - 1].version && change("Restore", () => api(`/sessions/${id}/revert/${v.version}`, { method: "POST" })))));
-  return [title(`Your session · ${session.planned_date}`), done && card(mascot(companion, "cheer"), note("Completed. Lovely work.")), ...rows, !done && el("div", { className: "row" }, finish, shorter), history];
+  return [title(`Your session · ${session.planned_date}`), done && card(mascot(companion, "cheer"), note("Completed. Lovely work.")), first && coach.node, ...rows, !done && el("div", { className: "row" }, finish, shorter), history];
 }
 
 // ---------- recipes, reminders, profile ----------
@@ -389,8 +398,16 @@ async function recipesScreen() {
 }
 async function recipeScreen(id) {
   const r = await api(`/recipes/${id}`);
-  return [title(r.dish_name), card(plate(r.dish_name), note(`${r.diet_type === "veg" ? "Veg" : "Non-veg"}${r.cost === null ? "" : ` · about ₹${r.cost}`}`), el("p", { textContent: r.steps }),
-    el("p", { textContent: r.allergens.length ? `Contains: ${r.allergens.map(nice).join(", ")}` : "No allergens listed." }), link("All recipes", "#/recipes", "btn ghost"))];
+  const detail = RECIPES[r.slug];
+  const facts = [r.diet_type === "veg" ? "Veg" : "Non-veg", detail && `${detail[0]} min`, detail && "serves 2", r.cost !== null && `about ₹${r.cost}`].filter(Boolean).join(" · ");
+  const list = (tag, text) => el(tag, { className: "recipe-list" }, ...text.split("|").map((line) => el("li", { textContent: line })));
+  return [title(r.dish_name),
+    card(plate(r.dish_name), note(facts),
+      el("p", { textContent: r.allergens.length ? `Contains: ${r.allergens.map(nice).join(", ")}` : "No listed allergens." }),
+      note("Check packet labels, including masalas and sauces, for your allergens.")),
+    detail ? el("div", { className: "two" }, card(el("h2", { textContent: "Ingredients" }), list("ul", detail[1])), card(el("h2", { textContent: "Method" }), list("ol", detail[2])))
+      : card(el("p", { textContent: r.steps })),
+    link("All recipes", "#/recipes", "btn ghost")];
 }
 async function remindersScreen() {
   const reminders = await api("/me/reminders");
@@ -444,7 +461,7 @@ async function render() {
   if (!open && !token) { location.hash = "#/login"; return; }
   nav.hidden = open || onboarding;
   document.body.classList.toggle("has-nav", !nav.hidden);
-  if (open) setTheming("pip");
+  if (open) setTheming(COMPANIONS[localStorage.getItem("companion")] ? localStorage.getItem("companion") : "pip");
   else {
     // Restore the saved companion colours, loading them once after a refresh.
     try { companion = (await api("/me/avatar")).companion; } catch { /* the screen reports errors */ }
