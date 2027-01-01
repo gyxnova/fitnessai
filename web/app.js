@@ -31,6 +31,8 @@ let turn = 0;
 
 const THEMES = { pip: "Warm sand", bao: "Petal rose", luna: "Soft lilac", kiko: "Honey oat", rumi: "Apricot clay", dodo: "Garden sage" };
 const ICONS = {
+  log: "M5 4h14v16H5zm4 5h6m-6 4h6m-6 4h3",
+  chat: "M4 5h16v11H9l-5 4z",
   home: "m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm6 11v-7h6v7",
   plan: "M4 5h16a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1Zm-1 4h18M8 3v4m8-4v4m-8 7h2m4 0h2",
   recipes: "M3 12h18a8 8 0 0 1-6 8H9a8 8 0 0 1-6-8Zm6 8v1h6v-1M8 8c-2-2 2-3 0-5m4 5c-2-2 2-3 0-5m4 5c-2-2 2-3 0-5",
@@ -411,12 +413,79 @@ async function recipeScreen(id) {
       note("Check packet labels, including masalas and sauces, for your allergens.")),
     detail ? el("div", { className: "two" }, card(el("h2", { textContent: "Ingredients" }), list("ul", detail[1])), card(el("h2", { textContent: "Method" }), list("ol", detail[2])))
       : card(el("p", { textContent: r.steps })),
+    NUTRITION[r.slug] && nutritionCard(r, NUTRITION[r.slug]),
     card(el("h2", { textContent: "Watch or order" }),
       el("div", { className: "row" },
         outside("Watch on YouTube", `https://www.youtube.com/results?search_query=${encodeURIComponent(`${r.dish_name} recipe`)}`),
         outside("Find on Swiggy", `https://www.swiggy.com/search?query=${encodeURIComponent(r.dish_name)}`)),
       note("These open search results. Videos and restaurant dishes are not checked for your allergens, so confirm ingredients before you cook or order.")),
     link("All recipes", "#/recipes", "btn ghost")];
+}
+function nutritionCard(recipe, [kcal, protein, carbs, fat, fibre]) {
+  const rows = [["Calories", `${kcal} kcal`], ["Protein", `${protein} g`], ["Carbs", `${carbs} g`], ["Fat", `${fat} g`], ["Fibre", `${fibre} g`]];
+  const add = button("Add 1 serving to today", () => attempt(add, async () => {
+    await api("/me/food", { method: "POST", body: { day: localDate(), item: recipe.dish_name, calories: kcal } });
+    say("Added to your log.");
+  }), "btn ghost");
+  return card(el("h2", { textContent: "Nutrition per serving" }),
+    el("table", { className: "facts" }, el("tbody", {}, ...rows.map(([name, value]) => el("tr", {}, el("th", { scope: "row", textContent: name }), el("td", { textContent: value }))))),
+    note("Rough estimates, not lab tested. Your portions will differ."), add);
+}
+async function logScreen() {
+  const [food, body] = await Promise.all([api(`/me/food?day=${localDate()}`), api("/me/body")]);
+  const what = field("What did you eat?", "food", "text", { maxLength: 80 });
+  const calories = field("Calories (kcal)", "calories", "number", { min: 1, max: 3000 });
+  const addButton = el("button", { type: "submit", className: "btn", textContent: "Add" });
+  const foodForm = el("form", {}, what, calories, addButton);
+  foodForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(addButton, async () => {
+      await api("/me/food", { method: "POST", body: { day: localDate(), item: foodForm.elements.food.value, calories: Number(foodForm.elements.calories.value) } });
+      await render();
+    });
+  });
+  const last = body[0];
+  const weight = field("Weight (kg)", "weight", "number", { min: 30, max: 250, step: 0.1, value: last ? last.weight_kg : "" });
+  const height = field("Height (cm)", "height", "number", { min: 120, max: 230, value: last ? last.height_cm : "" });
+  const saveButton = el("button", { type: "submit", className: "btn", textContent: "Save" });
+  const bodyForm = el("form", {}, weight, height, saveButton);
+  bodyForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(saveButton, async () => {
+      await api("/me/body", { method: "PUT", body: { day: localDate(), weight_kg: Number(bodyForm.elements.weight.value), height_cm: Number(bodyForm.elements.height.value) } });
+      await render();
+    });
+  });
+  const rows = food.entries.map((entry) => {
+    const remove = button("Remove", () => attempt(remove, async () => { await api(`/me/food/${entry.food_log_id}`, { method: "DELETE" }); await render(); }), "btn ghost");
+    return el("div", { className: "row entry" }, el("span", { textContent: `${entry.item} · ${entry.calories} kcal` }), remove);
+  });
+  return [title("Your log"),
+    el("div", { className: "two" },
+      card(el("h2", { textContent: `Today · ${food.total} kcal` }), ...(rows.length ? rows : [note("Nothing logged yet.")]), foodForm),
+      card(el("h2", { textContent: "Last 7 days" }), ...(food.week.length ? food.week.map((d) => el("p", { textContent: `${d.day} · ${d.total} kcal` })) : [note("Your week will show here.")]))),
+    card(el("h2", { textContent: "Height and weight" }), bodyForm, ...body.map((b) => el("p", { className: "muted", textContent: `${b.day} · ${b.weight_kg} kg · ${b.height_cm} cm` })))];
+}
+async function chatScreen() {
+  const start = await api(`/chat?day=${localDate()}`);
+  const talk = el("div", { className: "talk", role: "log", "aria-live": "polite" });
+  const bubble = (text, who) => { const node = el("p", { className: `bubble ${who}`, textContent: text }); talk.append(node); return node; };
+  for (const message of start.messages) bubble(message, "bot");
+  const input = el("input", { type: "text", maxLength: 500, required: true, placeholder: "Ask about exercises or your log", "aria-label": "Your message" });
+  const send = el("button", { type: "submit", className: "btn", textContent: "Send" });
+  const form = el("form", {}, input, send);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const message = input.value.trim();
+    if (!message) return;
+    attempt(send, async () => {
+      bubble(message, "me");
+      input.value = "";
+      const answer = await api("/chat", { method: "POST", body: { day: localDate(), message } });
+      bubble(answer.reply, "bot").scrollIntoView({ block: "nearest" });
+    });
+  });
+  return [title(`Ask ${COMPANIONS[companion][0]}`), note("A simple built-in helper, not a doctor or a live AI. Chats are not saved."), card(talk, form)];
 }
 async function profileScreen() {
   const [me, settings] = await Promise.all([api("/me"), api("/me/settings")]);
@@ -441,10 +510,10 @@ const SCREENS = {
   login: () => authScreen(false), signup: () => authScreen(true), avatar: avatarScreen,
   allergies: () => choiceScreen("allergies"), equipment: () => choiceScreen("equipment"),
   home: homeScreen, plan: planScreen, session: sessionScreen, recipes: recipesScreen,
-  recipe: recipeScreen, profile: profileScreen,
+  recipe: recipeScreen, log: logScreen, chat: chatScreen, profile: profileScreen,
 };
 function drawNav(name) {
-  const links = ["home", "plan", "recipes", "profile"].map((page) => {
+  const links = ["home", "plan", "recipes", "log", "chat", "profile"].map((page) => {
     const item = el("a", { href: `#/${page}` }, icon(page), el("span", { textContent: nice(page) }));
     if (page === name || (page === "plan" && name === "session") || (page === "recipes" && name === "recipe")) item.setAttribute("aria-current", "page");
     return item;

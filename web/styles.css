@@ -140,3 +140,12 @@ input, select { font: inherit; min-height: 48px; width: 100%; padding: 8px 14px;
 .buddy .mascot { width: 90px; }
 .buddy.moving .mascot { animation: jump 2s ease-in-out infinite; }
 .recipe-list li { margin-bottom: 8px; }
+
+.talk { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.bubble { margin: 0; padding: 10px 14px; border-radius: 18px; max-width: 85%; overflow-wrap: anywhere; }
+.bubble.bot { background: var(--soft); align-self: flex-start; }
+.bubble.me { border: 1px solid var(--line); align-self: flex-end; }
+.facts { width: 100%; border-collapse: collapse; }
+.facts th, .facts td { text-align: left; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.facts td { text-align: right; }
+.entry { justify-content: space-between; align-items: center; }

@@ -1,0 +1,32 @@
+name: Apply database patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch:
+        description: Patch to run on the live database
+        required: true
+        type: choice
+        options:
+          - add_tracking.sql
+          - fix_sandwich_wheat.sql
+
+permissions:
+  contents: read
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run patch
+        env:
+          PGHOST: ${{ secrets.DB_HOST }}
+          PGPORT: ${{ secrets.DB_PORT }}
+          PGDATABASE: ${{ secrets.DB_NAME }}
+          PGUSER: ${{ secrets.DB_USER }}
+          PGPASSWORD: ${{ secrets.DB_PASSWORD }}
+          PGSSLMODE: ${{ secrets.DB_SSLMODE }}
+          PATCH: ${{ inputs.patch }}
+        run: psql -v ON_ERROR_STOP=1 -f "sql/patches/$PATCH"
