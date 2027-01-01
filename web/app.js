@@ -49,7 +49,7 @@ function el(tag, props = {}, ...children) {
     else if (key in node) node[key] = value;
     else node.setAttribute(key, value);
   }
-  node.append(...children.filter((child) => child !== null && child !== false));
+  node.append(...children.filter((child) => child !== null && child !== undefined && child !== false));
   return node;
 }
 function icon(name, className = "") {
@@ -73,6 +73,7 @@ function halo(...children) {
 const card = (...children) => el("section", { className: "card" }, ...children);
 const button = (text, onclick, className = "btn") => el("button", { type: "button", className, textContent: text, onclick });
 const link = (text, href, className = "btn") => el("a", { href, className, textContent: text });
+const outside = (text, href, className = "btn ghost") => el("a", { href, className, textContent: text, target: "_blank", rel: "noopener noreferrer" });
 const title = (text) => el("h1", { textContent: text });
 const note = (text) => el("p", { className: "muted", textContent: text });
 const nice = (text) => (text.charAt(0).toUpperCase() + text.slice(1)).replaceAll("_", " ");
@@ -296,9 +297,12 @@ async function homeScreen() {
     day.setDate(monday.getDate() + i);
     const key = localDate(day);
     const found = sessions.filter((x) => x.planned_date === key);
-    const state = found.some((x) => x.status === "completed") ? "done" : found.length ? "planned" : "open";
+    const now = localDate();
+    const state = found.some((x) => x.status === "completed") ? "done"
+      : key === now ? "today" : key > now ? "future" : found.length ? "missed" : "rest";
+    const label = { done: "completed", today: "today", future: found.length ? "planned" : "coming up", missed: "missed", rest: "rest day" }[state];
     return el("div", { className: "day" }, el("span", { textContent: day.toLocaleDateString("en-US", { weekday: "short" }).slice(0, 2) }),
-      el("span", { className: `dot ${state}${key === localDate() ? " today" : ""}`, textContent: state === "done" ? "✓" : "•", role: "img", "aria-label": `${key}: ${state}` }));
+      el("span", { className: `dot ${state}${key === now ? " now" : ""}`, textContent: { done: "✓", missed: "✕", rest: "–" }[state] || "•", role: "img", "aria-label": `${key}: ${label}` }));
   });
   const goPlan = () => link(open ? "Open session" : "Make a plan", open ? `#/session/${open.session_id}` : "#/plan");
   return [
@@ -308,7 +312,7 @@ async function homeScreen() {
       halo(el("div", { className: "float" }, mascot(companion)), link(`${COMPANIONS[companion][0]}, your companion ›`, "#/avatar", "chip change"))),
     el("div", { className: "two" },
       card(heading("dumbbell", "Today's plan", "A little time just for you"), el("p", { textContent: today ? `${today.duration} minutes · ${nice(today.status)}` : "Nothing planned yet. That is okay." }), nudge && el("p", { textContent: nudge }), goPlan()),
-      card(heading("plan", "Your week", "A gentle look at what's ahead"), el("div", { className: "week" }, ...week))),
+      card(heading("plan", "Your week", "A gentle look at what's ahead"), el("div", { className: "week" }, ...week), note("✓ done · ✕ missed · – rest"))),
     card(heading("recipes", "Find something nourishing", "Indian recipes that fit your choices."), link("Explore recipes", "#/recipes", "btn ghost")),
     sessions.length > 0 && card(heading("spark", "Recent sessions"), el("div", { className: "row" }, ...sessions.slice(0, 7).map((x) => link(`${x.planned_date}${x.status === "completed" ? " ✓" : ""}`, `#/session/${x.session_id}`, "btn ghost")))),
   ];
@@ -384,7 +388,7 @@ async function sessionScreen(id) {
   return [title(`Your session · ${session.planned_date}`), done && card(mascot(companion, "cheer"), note("Completed. Lovely work.")), first && coach.node, ...rows, !done && el("div", { className: "row" }, finish, shorter), history];
 }
 
-// ---------- recipes, reminders, profile ----------
+// ---------- recipes, profile ----------
 async function recipesScreen() {
   let recipes;
   try { recipes = await api("/recipes/safe"); } catch (error) {
@@ -407,21 +411,19 @@ async function recipeScreen(id) {
       note("Check packet labels, including masalas and sauces, for your allergens.")),
     detail ? el("div", { className: "two" }, card(el("h2", { textContent: "Ingredients" }), list("ul", detail[1])), card(el("h2", { textContent: "Method" }), list("ol", detail[2])))
       : card(el("p", { textContent: r.steps })),
+    card(el("h2", { textContent: "Watch or order" }),
+      el("div", { className: "row" },
+        outside("Watch on YouTube", `https://www.youtube.com/results?search_query=${encodeURIComponent(`${r.dish_name} recipe`)}`),
+        outside("Find on Swiggy", `https://www.swiggy.com/search?query=${encodeURIComponent(r.dish_name)}`)),
+      note("These open search results. Videos and restaurant dishes are not checked for your allergens, so confirm ingredients before you cook or order.")),
     link("All recipes", "#/recipes", "btn ghost")];
-}
-async function remindersScreen() {
-  const reminders = await api("/me/reminders");
-  return [title("Reminders"), ...(reminders.length ? reminders.map((r) => {
-    const read = button("Mark as read", () => attempt(read, async () => { await api(`/me/reminders/${r.reminder_id}/read`, { method: "POST" }); await render(); }), "btn ghost");
-    return card(el("p", { textContent: `${r.read_at ? "" : "● "}${r.message}` }), el("div", { className: "row" }, link("Open session", `#/session/${r.session_id}`), !r.read_at && read));
-  }) : [card(note("No reminders right now."))])];
 }
 async function profileScreen() {
   const [me, settings] = await Promise.all([api("/me"), api("/me/settings")]);
   const days = el("input", { type: "number", min: 1, max: 14, value: settings.missed_threshold_days, required: true });
   const enabled = el("input", { type: "checkbox", checked: settings.reminders_enabled });
   const save = el("button", { type: "submit", className: "btn", textContent: "Save settings" });
-  const form = el("form", {}, el("label", {}, "Days late before a shorter session is offered", days), el("label", { className: "check" }, enabled, "Reminders on"), save);
+  const form = el("form", {}, el("label", {}, "Days late before a shorter session is offered", days), el("label", { className: "check" }, enabled, "Email me workout reminders"), save);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     attempt(save, async () => {
@@ -439,10 +441,10 @@ const SCREENS = {
   login: () => authScreen(false), signup: () => authScreen(true), avatar: avatarScreen,
   allergies: () => choiceScreen("allergies"), equipment: () => choiceScreen("equipment"),
   home: homeScreen, plan: planScreen, session: sessionScreen, recipes: recipesScreen,
-  recipe: recipeScreen, reminders: remindersScreen, profile: profileScreen,
+  recipe: recipeScreen, profile: profileScreen,
 };
 function drawNav(name) {
-  const links = ["home", "plan", "recipes", "reminders", "profile"].map((page) => {
+  const links = ["home", "plan", "recipes", "profile"].map((page) => {
     const item = el("a", { href: `#/${page}` }, icon(page), el("span", { textContent: nice(page) }));
     if (page === name || (page === "plan" && name === "session") || (page === "recipes" && name === "recipe")) item.setAttribute("aria-current", "page");
     return item;

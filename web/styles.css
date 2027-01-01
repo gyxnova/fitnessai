@@ -93,8 +93,11 @@ input, select { font: inherit; min-height: 48px; width: 100%; padding: 8px 14px;
 .week { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; gap: 4px; }
 .day { display: grid; gap: 6px; justify-items: center; font-size: 14px; font-weight: 800; }
 .dot { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); }
-.dot.planned, .dot.done { background: var(--soft); color: var(--accent); border-color: var(--accent); }
-.dot.today { background: var(--primary); color: #fff; }
+.dot.done { background: #1f7a46; border-color: #1f7a46; color: #fff; }
+.dot.missed { background: #fde3e3; border-color: #d98a8a; color: #8a2424; }
+.dot.rest { background: #dcecfb; border-color: #9cc0e6; color: #23517e; }
+.dot.today { background: var(--primary); border-color: var(--primary); color: #fff; }
+.dot.now { box-shadow: 0 0 0 3px var(--soft), 0 0 0 5px var(--primary); }
 .palette { color: var(--accent); }
 
 .side { display: none; }

@@ -204,7 +204,7 @@ psql -U postgres -c "CREATE DATABASE fitnessai_ml;"
 - No rate limiting on login, no password reset, and no email verification.
 - Tokens last 30 minutes and there is no logout. Signup reveals whether an email is already registered.
 - Ownership is mostly enforced in the API layer. Most functions in sessions.py take no owner, so every new endpoint must call the ownership check. complete_session checks the owner itself.
-- Reminders are in-app only. Dates follow the server's time zone, and a day the job misses is never filled in later.
+- Reminder emails are sent only when SMTP secrets (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD) are set for the daily job. Dates follow the server's time zone, and a day the job misses is never filled in later.
 - A short full-body session covers areas in a fixed order, so core is dropped first.
 - A revert is rejected if an old version contains an exercise that has since become unsafe for the user.
 - Leftover minutes can be lost to rounding when a session is shortened.
