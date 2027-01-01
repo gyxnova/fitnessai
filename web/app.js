@@ -49,7 +49,7 @@ function el(tag, props = {}, ...children) {
     else if (key in node) node[key] = value;
     else node.setAttribute(key, value);
   }
-  node.append(...children.filter((child) => child !== null && child !== false));
+  node.append(...children.filter((child) => child !== null && child !== undefined && child !== false));
   return node;
 }
 function icon(name, className = "") {
