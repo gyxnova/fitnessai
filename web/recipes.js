@@ -28,3 +28,20 @@ const RECIPES = {
   "til-aloo": [30, "3 potatoes, boiled and cubed|2 tbsp sesame seeds|1/2 tsp cumin seeds|1 green chilli|1/4 tsp turmeric|1/2 tsp chilli powder|1 tbsp lemon juice|1 tbsp sunflower oil|Salt", "Toast the sesame seeds until golden and set aside.|Heat oil and splutter the cumin.|Add chilli and turmeric.|Add the potatoes, chilli powder and salt.|Cook without stirring much until crisp at the edges.|Toss with sesame and lemon juice."],
   "vegetable-upma": [25, "1 cup semolina (rava)|1 onion, chopped|1 carrot and 8 beans, chopped|1/4 cup peas|1/2 tsp mustard seeds|Curry leaves|1 green chilli|1 tbsp lemon juice|1 1/2 tbsp sunflower oil|2 1/2 cups water|Salt", "Dry roast the semolina until fragrant. Set aside.|Heat oil and splutter the mustard seeds.|Add curry leaves, chilli and onion.|Add the vegetables and cook 4 minutes.|Add water and salt and bring to a boil.|Pour in the semolina slowly while stirring.|Cover on low for 3 minutes, then add lemon juice."],
 };
+
+// Rough estimates per serving, worked out from typical ingredient values:
+// [kcal, protein g, carbs g, fat g, fibre g]. Not lab tested.
+const NUTRITION = {
+  "aloo-paratha": [360, 9, 65, 8, 8], "chana-masala": [390, 16, 55, 12, 14],
+  "chicken-biryani": [750, 40, 85, 26, 3], "chicken-curry": [430, 37, 16, 24, 4],
+  "chicken-fried-rice": [470, 29, 55, 13, 3], "chicken-korma": [600, 42, 24, 38, 4],
+  "chicken-pepper-fry": [410, 37, 12, 23, 3], "egg-bhurji": [250, 14, 8, 18, 2],
+  "egg-curry": [340, 15, 16, 24, 4], "fish-and-prawn-pulao": [620, 33, 78, 18, 2],
+  "fish-curry": [370, 35, 14, 19, 3], "idli": [260, 10, 52, 1, 4],
+  "mutton-rogan-josh": [650, 38, 14, 49, 3], "palak-paneer": [350, 17, 13, 26, 5],
+  "paneer-bhurji": [390, 20, 12, 29, 3], "peanut-chutney": [240, 10, 10, 20, 4],
+  "peanut-chutney-sandwich": [350, 15, 37, 16, 6], "peanut-rice": [500, 12, 62, 23, 4],
+  "poha": [390, 7, 68, 9, 4], "prawn-egg-fried-rice": [470, 28, 54, 15, 3],
+  "rajma-chawal": [680, 26, 125, 9, 20], "shahi-paneer": [540, 23, 25, 40, 4],
+  "til-aloo": [370, 7, 47, 18, 6], "vegetable-upma": [420, 12, 68, 11, 6],
+};

@@ -20,7 +20,9 @@ from app.auth import (
     create_user,
     decode_access_token,
 )
+from app.chat import nudges, reply
 from app.db import get_connection
+from app.exercises import safe_exercises
 from app.missed_workout import next_action
 from app.plan_generator import build_full_body_session, build_session
 from app.recipes import allergies_confirmed, safe_recipes
@@ -35,6 +37,7 @@ from app.sessions import (
     save_session,
     update_session,
 )
+from app.tracking import add_food, body_history, delete_food, food_day, save_body, streak
 
 
 class SignupRequest(BaseModel):
@@ -112,6 +115,29 @@ class SettingsRequest(BaseModel):
 
     missed_threshold_days: Annotated[StrictInt, Field(ge=1, le=14)]
     reminders_enabled: StrictBool
+
+
+class FoodRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    item: str = Field(min_length=1, max_length=80)
+    calories: Annotated[StrictInt, Field(ge=1, le=3000)]
+
+
+class BodyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    weight_kg: float = Field(ge=30, le=250)
+    height_cm: Annotated[StrictInt, Field(ge=120, le=230)]
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    message: str = Field(min_length=1, max_length=500)
 
 
 COMPANIONS = ["pip", "bao", "luna", "kiko", "rumi", "dodo"]
@@ -803,6 +829,108 @@ def mark_session_completed(
         "status": "completed",
         "newly_completed": newly_completed,
     }
+
+
+def _local_day(day: date | None, today: date) -> date:
+    """Accept the user's own date, which may be a day either side of the server's."""
+    if day is None:
+        return today
+    if abs((day - today).days) > 1:
+        raise HTTPException(status_code=422, detail="Date must be today")
+    return day
+
+
+@app.get("/me/food")
+def read_food(
+    day: date | None = None,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+    today: date = Depends(get_today),
+) -> dict:
+    return food_day(conn, user_id, _local_day(day, today))
+
+
+@app.post("/me/food", status_code=201)
+def create_food(
+    request: FoodRequest,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+    today: date = Depends(get_today),
+) -> dict:
+    item = request.item.strip()
+    if not item:
+        raise HTTPException(status_code=422, detail="Invalid request")
+    day = _local_day(request.day, today)
+    return {"food_log_id": add_food(conn, user_id, day, item, request.calories)}
+
+
+@app.delete("/me/food/{food_log_id}", status_code=204)
+def remove_food(
+    food_log_id: int,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> None:
+    if not delete_food(conn, user_id, food_log_id):
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+@app.get("/me/body")
+def read_body(
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+) -> list[dict]:
+    return body_history(conn, user_id)
+
+
+@app.put("/me/body")
+def write_body(
+    request: BodyRequest,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+    today: date = Depends(get_today),
+) -> dict:
+    day = _local_day(request.day, today)
+    save_body(conn, user_id, day, request.weight_kg, request.height_cm)
+    return body_history(conn, user_id, 1)[0]
+
+
+def _chat_context(conn, user_id: int, day: date) -> dict:
+    history = body_history(conn, user_id, 1)
+    safe = safe_exercises(conn, user_id)
+    rows = conn.execute(
+        "SELECT exercise_id, area FROM exercise_areas WHERE exercise_id = ANY(%s)",
+        ([exercise_id for exercise_id, _ in safe],),
+    ).fetchall()
+    areas: dict[int, list[str]] = {}
+    for exercise_id, area in rows:
+        areas.setdefault(exercise_id, []).append(area)
+    return {
+        "body": history[0] if history else None,
+        "food_total": food_day(conn, user_id, day)["total"],
+        "streak": streak(conn, user_id, day),
+        "exercises": [(name, areas.get(exercise_id, [])) for exercise_id, name in sorted(safe)],
+    }
+
+
+@app.get("/chat")
+def chat_start(
+    day: date | None = None,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+    today: date = Depends(get_today),
+) -> dict:
+    return {"messages": nudges(_chat_context(conn, user_id, _local_day(day, today)))}
+
+
+@app.post("/chat")
+def chat_send(
+    request: ChatRequest,
+    conn=Depends(get_conn),
+    user_id: int = Depends(get_current_user_id),
+    today: date = Depends(get_today),
+) -> dict:
+    context = _chat_context(conn, user_id, _local_day(request.day, today))
+    return {"reply": reply(request.message, context)}
 
 
 @app.get("/", include_in_schema=False)

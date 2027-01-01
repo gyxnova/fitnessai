@@ -86,6 +86,9 @@ Interactive docs are at `/docs` when the server is running.
 | `POST /sessions/{id}/complete` | Yes | Mark a session as completed (it is locked afterwards and its reminders stop) |
 | `POST /sessions/{id}/exercises/{exercise_id}/feedback` | Yes | Record completed or skipped for one exercise (the session is locked afterwards) |
 | `GET /sessions/{id}/next-action` | Yes | What to say about this session today |
+| `GET`, `POST`, `DELETE /me/food` | Yes | Daily food log with calories |
+| `GET`, `PUT /me/body` | Yes | Height and weight log |
+| `GET`, `POST /chat` | Yes | Built-in rule-based helper (no outside AI) |
 | `GET /me/reminders` | Yes | In-app reminders |
 | `POST /me/reminders/{id}/read` | Yes | Mark a reminder as read |
 
@@ -110,7 +113,7 @@ erDiagram
     RECIPES ||--o{ RECIPE_ALLERGENS : contains
 ```
 
-The full schema is in `sql/01_schema.sql` (PostgreSQL, 16 tables with CHECK constraints).
+The full schema is in `sql/01_schema.sql` (PostgreSQL, 18 tables with CHECK constraints).
 
 ## Project layout
 
